@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "juicetersgrid:block/combustion_generator_front_on",
+    "side": "juicetersgrid:block/combustion_generator_side",
+    "top": "juicetersgrid:block/combustion_generator_top"
+  }
+}

@@ -1,0 +1,127 @@
+{
+  "textures": {
+    "particle": "juicetersgrid:block/rack_module/casing_light",
+    "front": "juicetersgrid:block/rack_module/mainframe",
+    "casing": "juicetersgrid:block/rack_module/casing_light"
+  },
+  "elements": [
+    {
+      "from": [
+        1,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        16,
+        14
+      ],
+      "faces": {
+        "north": {
+          "texture": "#front",
+          "uv": [
+            0.5,
+            7.0,
+            7.5,
+            15.0
+          ]
+        },
+        "south": {
+          "texture": "#casing",
+          "uv": [
+            1,
+            0,
+            15,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#casing",
+          "uv": [
+            1,
+            0,
+            14,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#casing",
+          "uv": [
+            1,
+            0,
+            14,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#casing",
+          "uv": [
+            1,
+            1,
+            15,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        1,
+        16,
+        1
+      ],
+      "to": [
+        15,
+        30,
+        14
+      ],
+      "faces": {
+        "north": {
+          "texture": "#front",
+          "uv": [
+            0.5,
+            0.0,
+            7.5,
+            7.0
+          ]
+        },
+        "south": {
+          "texture": "#casing",
+          "uv": [
+            1,
+            0,
+            15,
+            14
+          ]
+        },
+        "east": {
+          "texture": "#casing",
+          "uv": [
+            1,
+            0,
+            14,
+            14
+          ]
+        },
+        "west": {
+          "texture": "#casing",
+          "uv": [
+            1,
+            0,
+            14,
+            14
+          ]
+        },
+        "up": {
+          "texture": "#casing",
+          "uv": [
+            1,
+            1,
+            15,
+            14
+          ]
+        }
+      }
+    }
+  ]
+}

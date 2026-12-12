@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=north,lit=false": {
+      "model": "juicetersgrid:block/decompiler"
+    },
+    "facing=north,lit=true": {
+      "model": "juicetersgrid:block/decompiler_on"
+    },
+    "facing=east,lit=false": {
+      "model": "juicetersgrid:block/decompiler",
+      "y": 90
+    },
+    "facing=east,lit=true": {
+      "model": "juicetersgrid:block/decompiler_on",
+      "y": 90
+    },
+    "facing=south,lit=false": {
+      "model": "juicetersgrid:block/decompiler",
+      "y": 180
+    },
+    "facing=south,lit=true": {
+      "model": "juicetersgrid:block/decompiler_on",
+      "y": 180
+    },
+    "facing=west,lit=false": {
+      "model": "juicetersgrid:block/decompiler",
+      "y": 270
+    },
+    "facing=west,lit=true": {
+      "model": "juicetersgrid:block/decompiler_on",
+      "y": 270
+    }
+  }
+}

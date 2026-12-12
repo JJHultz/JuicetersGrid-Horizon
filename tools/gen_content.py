@@ -1,0 +1,260 @@
+"""Generates JuicetersGrid's Horizon content from the NeoForge mod's resources.
+
+Run from the project root:  python tools/gen_content.py [path to the NeoForge project]
+
+It copies the art (block states, models, item model definitions, textures) and the English names, and writes
+what Horizon declares in data instead of Java: data/juicetersgrid/horizon/{block,item,menu,creative_tab}/,
+plus the recipes, loot tables and tags this milestone ships. Running it again rewrites everything it owns.
+"""
+import json
+import os
+import shutil
+import sys
+
+MOD = "juicetersgrid"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+JAVA = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+    os.path.dirname(os.path.dirname(ROOT)), "JuicetersGrid")
+SRC = os.path.join(JAVA, "src", "main", "resources")
+SRC_ASSETS = os.path.join(SRC, "assets", MOD)
+SRC_DATA = os.path.join(SRC, "data", MOD)
+OUT_ASSETS = os.path.join(ROOT, "assets", MOD)
+OUT_DATA = os.path.join(ROOT, "data", MOD)
+
+FACING = {"type": "enum", "values": ["north", "south", "east", "west"]}
+LIT = {"type": "boolean"}
+
+
+def machine(hardness=3.0, resistance=6.0, lit_light=0, unlit_light=0, sounds="minecraft:iron_block",
+            shapes=None):
+    """A facing machine with a lit state (most of the mod's blocks)."""
+    block = {
+        "template": "minecraft:iron_block",
+        "properties": {"hardness": hardness, "explosion_resistance": resistance, "requires_tool": True,
+                       "sounds": sounds, "light": 0},
+        "state_properties": {"facing": FACING, "lit": LIT},
+        "default_state": {"facing": "north", "lit": "false"},
+    }
+    if lit_light or unlit_light:
+        block["state_light"] = {"properties": ["lit"], "values": {"true": lit_light, "false": unlit_light},
+                                "default": unlit_light}
+    if shapes is not None:
+        block["shapes"] = shapes
+    return block
+
+
+def tall(hardness, resistance, light):
+    """A two-block-tall rack (Terminal Cabinet, Server Rack): facing, half and status."""
+    return {
+        "template": "minecraft:iron_block",
+        "properties": {"hardness": hardness, "explosion_resistance": resistance, "requires_tool": True,
+                       "sounds": "minecraft:iron_block", "light": 0},
+        "state_properties": {"facing": FACING,
+                             "half": {"type": "enum", "values": ["lower", "upper"]},
+                             "status": {"type": "enum", "values": ["off", "on", "hot"]}},
+        "default_state": {"facing": "north", "half": "lower", "status": "off"},
+        "state_light": {"properties": ["status"], "values": {"on": light, "hot": light, "off": 0}, "default": 0},
+    }
+
+
+BLOCKS = {
+    # Milestone 1: working.
+    "terminal_cabinet": tall(2.5, 6.0, 5),
+    "combustion_generator": machine(lit_light=10),
+    "poe_cable": {
+        "template": "minecraft:chorus_plant",
+        "connects_to": f"#{MOD}:poe_connects",
+        "thickness": 6,
+        "properties": {"hardness": 0.5, "explosion_resistance": 0.5, "sounds": "minecraft:white_wool",
+                       "light": 0},
+    },
+    "solar_array": machine(hardness=2.0,
+                           shapes={"default": [[0, 0, 0, 1, 0.375, 1]]}),
+    "geothermal_tap": machine(hardness=3.5, resistance=12.0, lit_light=9),
+    "battery_bank": {
+        **machine(),
+        "state_properties": {"facing": FACING, "lit": LIT,
+                             "charge": {"type": "enum", "values": ["0", "1", "2", "3", "4"]}},
+        "default_state": {"facing": "north", "lit": "false", "charge": "0"},
+        "state_light": {"properties": ["charge"], "values": {"1": 4, "2": 4, "3": 4, "4": 4}, "default": 0},
+    },
+    "ge_bridge": machine(lit_light=6),
+    "fuel_cell": machine(lit_light=9, unlit_light=1),
+    # Later milestones: placeable, joined to networks by cable, not working yet.
+    "server_rack": tall(3.0, 6.0, 6),
+    "chip_fabricator": machine(lit_light=8),
+    "material_digitizer": machine(lit_light=10, unlit_light=2),
+    "storage_terminal": machine(lit_light=7),
+    "decompiler": machine(lit_light=10, unlit_light=2),
+    "io_port": machine(lit_light=6),
+    "nano_fabricator": machine(lit_light=10, unlit_light=3),
+}
+
+# Blocks every network block joins through (PoE Cable connects to these, as GridNode blocks did).
+NETWORK_BLOCKS = [b for b in BLOCKS if b != "poe_cable"]
+
+# Rack parts (16 a stack), the stack-of-one items, and what the creative tab leaves out.
+PARTS = """cpu_8bit core_memory tape_drive bench_psu desk_fan cpu_16bit reel_to_reel box_fan linear_psu cpu_32bit
+ddr_dimm hard_drive server_psu fan_tray cpu_dual_core raid_array ecc_dimm heat_pipe_cooler cpu_multicore hbm_stack
+nvme_drive titanium_psu liquid_cooling_loop gpu_pixel_pusher gpu_shader cpu_chiplet gpu_tensor dlt_tape lto_cartridge
+yagi_antenna phased_array""".split()
+SINGLES = """packet_sniffer deep_packet_inspector cron_job o3_module pocket_terminal admin_tablet job_pager blade_chassis
+clear_case firewall honeypot jbod kvm_drawer mainframe managed_psu managed_switch pizza_box print_server rack_chiller
+rack_psu router sim_card switch tape_library training_rig ups wiretap""".split()
+RACK_MODULE_STACK_16 = ["blanking_panel"]
+NOT_IN_TAB = {"scan_booth", "data_lift"}
+
+# Recipes this milestone ships: the plain ones, and the late-terminal upgrades without their research gate.
+PLAIN_RECIPES = """bench_psu combustion_generator copper_wire core_memory cpu_8bit desk_fan logic_chip packet_sniffer
+poe_cable tape_drive terminal_cabinet silicon silicon_blend silicon_from_blasting""".split()
+UNGATED_RECIPES = ["cpu_16bit", "reel_to_reel", "box_fan", "linear_psu"]
+
+# Creative tab order: what works now first.
+TAB_FIRST = ["terminal_cabinet", "poe_cable", "combustion_generator", "solar_array", "geothermal_tap",
+             "battery_bank", "fuel_cell", "ge_bridge", "cpu_8bit", "core_memory", "tape_drive", "bench_psu",
+             "desk_fan", "cpu_16bit", "reel_to_reel", "box_fan", "linear_psu", "copper_wire", "logic_chip",
+             "silicon_blend", "silicon", "silicon_wafer", "microchip", "packet_sniffer"]
+
+MENUS = {
+    "terminal_cabinet": {"slots": 8, "data_slots": 20},
+    "combustion_generator": {"slots": 1, "data_slots": 6},
+    # The readout-only power blocks: one hidden slot (a menu needs at least one), no automation faces.
+    "power_block": {"slots": 1, "data_slots": 14},
+}
+
+
+def write_json(path, value):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(value, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+
+
+def read_json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def reset(path):
+    if os.path.isdir(path):
+        shutil.rmtree(path)
+
+
+def copy_assets():
+    for sub in ("models", "items", "textures"):
+        reset(os.path.join(OUT_ASSETS, sub))
+        shutil.copytree(os.path.join(SRC_ASSETS, sub), os.path.join(OUT_ASSETS, sub))
+    # Block states only for the blocks this milestone registers (the City's come with the City).
+    reset(os.path.join(OUT_ASSETS, "blockstates"))
+    for block in BLOCKS:
+        src = os.path.join(SRC_ASSETS, "blockstates", block + ".json")
+        write_json(os.path.join(OUT_ASSETS, "blockstates", block + ".json"), read_json(src))
+    # Item model definitions only for items that exist here.
+    for name in os.listdir(os.path.join(OUT_ASSETS, "items")):
+        if name[:-5] not in all_items():
+            os.remove(os.path.join(OUT_ASSETS, "items", name))
+    lang = read_json(os.path.join(SRC_ASSETS, "lang", "en_us.json"))
+    lang[f"itemGroup.{MOD}.main"] = lang.get(f"itemGroup.{MOD}", "JuicetersGrid")
+    lang.update({
+        f"{MOD}.rack.parent_button": lang.get(f"{MOD}.rack.parent_button", "Parent"),
+        f"{MOD}.milestone.later": "Arrives in a later milestone of the Horizon port.",
+    })
+    write_json(os.path.join(OUT_ASSETS, "lang", "en_us.json"), lang)
+
+
+def all_items():
+    src = os.path.join(SRC_ASSETS, "items")
+    names = {n[:-5] for n in os.listdir(src) if n.endswith(".json")}
+    # Block items of blocks this milestone doesn't register yet are left out.
+    unregistered = {"scan_booth", "data_lift"}
+    return {n for n in names if n not in unregistered}
+
+
+def item_files():
+    out = os.path.join(OUT_DATA, "horizon", "item")
+    reset(out)
+    for name in sorted(all_items()):
+        if name in BLOCKS:
+            continue
+        item = {"template": "minecraft:paper"}
+        if name in PARTS or name in RACK_MODULE_STACK_16:
+            item["max_stack_size"] = 16
+        elif name in SINGLES:
+            item["max_stack_size"] = 1
+        write_json(os.path.join(out, name + ".json"), item)
+
+
+def block_files():
+    out = os.path.join(OUT_DATA, "horizon", "block")
+    reset(out)
+    for name, block in BLOCKS.items():
+        write_json(os.path.join(out, name + ".json"), block)
+
+
+def menus_and_tab():
+    out = os.path.join(OUT_DATA, "horizon", "menu")
+    reset(out)
+    for name, menu in MENUS.items():
+        write_json(os.path.join(out, name + ".json"), menu)
+    items = [n for n in TAB_FIRST if n in all_items()]
+    items += sorted(n for n in all_items() if n not in items and n not in NOT_IN_TAB)
+    tab = {"title": f"itemGroup.{MOD}.main", "icon": f"{MOD}:terminal_cabinet",
+           "items": [f"{MOD}:{n}" for n in items]}
+    reset(os.path.join(OUT_DATA, "horizon", "creative_tab"))
+    write_json(os.path.join(OUT_DATA, "horizon", "creative_tab", "main.json"), tab)
+
+
+def plain_loot(table):
+    """A block loot table without vanilla's `"conditions": [{"condition": ...}]` lists, which Horizon's mod loot
+    reader (this build) takes as never passing: a table with one drops nothing at all. The two-tall racks'
+    upper half is kept from dropping in code (`block_drops`) instead of by a `half` condition, and blocks drop
+    whole from explosions."""
+    pools = []
+    for pool in table.get("pools", []):
+        entries = [{k: v for k, v in entry.items() if k != "conditions"} for entry in pool.get("entries", [])]
+        rolls = pool.get("rolls", 1)
+        pools.append({"rolls": int(rolls) if isinstance(rolls, float) and rolls.is_integer() else rolls,
+                      "entries": entries})
+    return {"type": table.get("type", "minecraft:block"), "pools": pools}
+
+
+def recipes_loot_tags():
+    out = os.path.join(OUT_DATA, "recipe")
+    reset(out)
+    for name in PLAIN_RECIPES:
+        write_json(os.path.join(out, name + ".json"), read_json(os.path.join(SRC_DATA, "recipe", name + ".json")))
+    for name in UNGATED_RECIPES:
+        recipe = read_json(os.path.join(SRC_DATA, "recipe", name + ".json"))
+        recipe["type"] = "minecraft:crafting_shaped"
+        recipe.pop("research", None)
+        write_json(os.path.join(out, name + ".json"), recipe)
+
+    out = os.path.join(OUT_DATA, "loot_table", "blocks")
+    reset(os.path.join(OUT_DATA, "loot_table"))
+    for name in BLOCKS:
+        write_json(os.path.join(out, name + ".json"),
+                   plain_loot(read_json(os.path.join(SRC_DATA, "loot_table", "blocks", name + ".json"))))
+
+    reset(os.path.join(OUT_DATA, "tags"))
+    write_json(os.path.join(OUT_DATA, "tags", "item", "fuel_cell_fuels.json"),
+               read_json(os.path.join(SRC_DATA, "tags", "item", "fuel_cell_fuels.json")))
+    write_json(os.path.join(OUT_DATA, "tags", "block", "poe_connects.json"),
+               {"values": [f"{MOD}:{b}" for b in NETWORK_BLOCKS]})
+    pickaxe = [f"{MOD}:{b}" for b in BLOCKS if BLOCKS[b].get("properties", {}).get("requires_tool")]
+    write_json(os.path.join(ROOT, "data", "minecraft", "tags", "block", "mineable", "pickaxe.json"),
+               {"values": pickaxe})
+
+
+def main():
+    if not os.path.isdir(SRC_ASSETS):
+        sys.exit(f"No NeoForge resources at {SRC_ASSETS}")
+    copy_assets()
+    item_files()
+    block_files()
+    menus_and_tab()
+    recipes_loot_tags()
+    print(f"Wrote {len(BLOCKS)} blocks and {len(all_items()) - len(BLOCKS)} items into {ROOT}")
+
+
+if __name__ == "__main__":
+    main()

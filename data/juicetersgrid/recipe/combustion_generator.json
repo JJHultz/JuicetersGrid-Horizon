@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "III",
+    "WFW",
+    "IRI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "W": "juicetersgrid:copper_wire",
+    "F": "minecraft:furnace",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "juicetersgrid:combustion_generator",
+    "count": 1
+  }
+}

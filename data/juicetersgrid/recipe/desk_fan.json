@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " N ",
+    "NRN",
+    "IWI"
+  ],
+  "key": {
+    "N": "minecraft:iron_nugget",
+    "R": "minecraft:redstone",
+    "I": "minecraft:iron_ingot",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:desk_fan",
+    "count": 1
+  }
+}

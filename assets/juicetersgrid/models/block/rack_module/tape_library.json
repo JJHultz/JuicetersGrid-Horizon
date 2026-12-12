@@ -1,0 +1,77 @@
+{
+  "textures": {
+    "particle": "juicetersgrid:block/rack_module/casing_dark",
+    "front": "juicetersgrid:block/rack_module/tape_library",
+    "casing": "juicetersgrid:block/rack_module/casing_dark"
+  },
+  "elements": [
+    {
+      "from": [
+        1,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        12,
+        14
+      ],
+      "faces": {
+        "north": {
+          "texture": "#front",
+          "uv": [
+            1,
+            0,
+            15,
+            12
+          ]
+        },
+        "south": {
+          "texture": "#casing",
+          "uv": [
+            1,
+            0,
+            15,
+            12
+          ]
+        },
+        "east": {
+          "texture": "#casing",
+          "uv": [
+            1,
+            0,
+            14,
+            12
+          ]
+        },
+        "west": {
+          "texture": "#casing",
+          "uv": [
+            1,
+            0,
+            14,
+            12
+          ]
+        },
+        "up": {
+          "texture": "#casing",
+          "uv": [
+            1,
+            1,
+            15,
+            14
+          ]
+        },
+        "down": {
+          "texture": "#casing",
+          "uv": [
+            1,
+            1,
+            15,
+            14
+          ]
+        }
+      }
+    }
+  ]
+}

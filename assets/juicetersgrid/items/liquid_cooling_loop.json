@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "juicetersgrid:item/liquid_cooling_loop"
+  }
+}

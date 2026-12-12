@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NCN",
+    "CGC",
+    "NCN"
+  ],
+  "key": {
+    "N": "minecraft:iron_nugget",
+    "C": "juicetersgrid:logic_chip",
+    "G": "minecraft:gold_ingot"
+  },
+  "result": {
+    "id": "juicetersgrid:cpu_8bit",
+    "count": 1
+  }
+}

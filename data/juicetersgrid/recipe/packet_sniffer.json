@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " W ",
+    "GCG",
+    "IRI"
+  ],
+  "key": {
+    "W": "juicetersgrid:copper_wire",
+    "G": "minecraft:glass_pane",
+    "C": "juicetersgrid:logic_chip",
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "juicetersgrid:packet_sniffer",
+    "count": 1
+  }
+}

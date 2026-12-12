@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "juicetersgrid:block/geothermal_tap_front",
+    "side": "juicetersgrid:block/geothermal_tap_side",
+    "top": "juicetersgrid:block/geothermal_tap_top"
+  }
+}

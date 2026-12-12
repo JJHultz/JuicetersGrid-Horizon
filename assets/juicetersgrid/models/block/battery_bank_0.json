@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "juicetersgrid:block/battery_bank_front_0",
+    "side": "juicetersgrid:block/battery_bank_side",
+    "top": "juicetersgrid:block/battery_bank_top"
+  }
+}

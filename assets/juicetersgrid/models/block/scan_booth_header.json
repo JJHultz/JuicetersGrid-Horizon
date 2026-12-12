@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "juicetersgrid:block/scan_booth_header",
+    "top": "juicetersgrid:block/scan_booth_top",
+    "bottom": "juicetersgrid:block/scan_booth_bottom"
+  }
+}

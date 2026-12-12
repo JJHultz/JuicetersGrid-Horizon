@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "juicetersgrid:block/ge_bridge_front",
+    "side": "juicetersgrid:block/ge_bridge_side",
+    "top": "juicetersgrid:block/ge_bridge_top"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable_with_bottom",
+  "textures": {
+    "front": "juicetersgrid:block/terminal_cabinet_upper_front_hot",
+    "side": "juicetersgrid:block/terminal_cabinet_side_upper",
+    "top": "juicetersgrid:block/terminal_cabinet_top",
+    "bottom": "juicetersgrid:block/terminal_cabinet_bottom"
+  }
+}

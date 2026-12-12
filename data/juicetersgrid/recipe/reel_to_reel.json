@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "TIT",
+    "KCK",
+    "III"
+  ],
+  "key": {
+    "T": "juicetersgrid:tape_drive",
+    "I": "minecraft:iron_ingot",
+    "K": "minecraft:dried_kelp_block",
+    "C": "juicetersgrid:logic_chip"
+  },
+  "result": {
+    "id": "juicetersgrid:reel_to_reel",
+    "count": 1
+  }
+}

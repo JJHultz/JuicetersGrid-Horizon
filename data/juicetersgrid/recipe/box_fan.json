@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "FIF",
+    "IRI",
+    "FWF"
+  ],
+  "key": {
+    "F": "juicetersgrid:desk_fan",
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone_block",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:box_fan",
+    "count": 1
+  }
+}

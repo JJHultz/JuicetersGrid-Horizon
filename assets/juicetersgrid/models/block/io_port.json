@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "juicetersgrid:block/io_port_front",
+    "side": "juicetersgrid:block/io_port_side",
+    "top": "juicetersgrid:block/io_port_top"
+  }
+}

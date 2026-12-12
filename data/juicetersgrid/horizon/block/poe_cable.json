@@ -1,0 +1,11 @@
+{
+  "template": "minecraft:chorus_plant",
+  "connects_to": "#juicetersgrid:poe_connects",
+  "thickness": 6,
+  "properties": {
+    "hardness": 0.5,
+    "explosion_resistance": 0.5,
+    "sounds": "minecraft:white_wool",
+    "light": 0
+  }
+}

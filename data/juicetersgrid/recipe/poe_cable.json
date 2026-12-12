@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SSS",
+    "WRW",
+    "SSS"
+  ],
+  "key": {
+    "S": "minecraft:string",
+    "W": "juicetersgrid:copper_wire",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "juicetersgrid:poe_cable",
+    "count": 8
+  }
+}

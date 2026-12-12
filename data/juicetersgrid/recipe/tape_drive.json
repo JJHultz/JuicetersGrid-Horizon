@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IKI",
+    "CRC",
+    "III"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "K": "minecraft:dried_kelp",
+    "C": "juicetersgrid:logic_chip",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "juicetersgrid:tape_drive",
+    "count": 1
+  }
+}

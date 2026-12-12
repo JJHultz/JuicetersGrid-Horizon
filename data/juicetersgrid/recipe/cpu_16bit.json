@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GCG",
+    "PLP",
+    "GCG"
+  ],
+  "key": {
+    "G": "minecraft:gold_nugget",
+    "C": "juicetersgrid:logic_chip",
+    "P": "juicetersgrid:cpu_8bit",
+    "L": "minecraft:lapis_lazuli"
+  },
+  "result": {
+    "id": "juicetersgrid:cpu_16bit",
+    "count": 1
+  }
+}

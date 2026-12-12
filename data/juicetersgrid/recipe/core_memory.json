@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "WNW",
+    "NCN",
+    "WNW"
+  ],
+  "key": {
+    "W": "juicetersgrid:copper_wire",
+    "N": "minecraft:iron_nugget",
+    "C": "juicetersgrid:logic_chip"
+  },
+  "result": {
+    "id": "juicetersgrid:core_memory",
+    "count": 1
+  }
+}

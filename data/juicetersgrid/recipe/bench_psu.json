@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IRI",
+    "WCW",
+    "III"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone",
+    "W": "juicetersgrid:copper_wire",
+    "C": "minecraft:copper_block"
+  },
+  "result": {
+    "id": "juicetersgrid:bench_psu",
+    "count": 1
+  }
+}

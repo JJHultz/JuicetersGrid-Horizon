@@ -1,0 +1,32 @@
+{
+  "textures": {
+    "particle": "juicetersgrid:block/rack_module/firewall_leds",
+    "leds": "juicetersgrid:block/rack_module/firewall_leds"
+  },
+  "elements": [
+    {
+      "from": [
+        1,
+        0,
+        0.9
+      ],
+      "to": [
+        15,
+        6,
+        0.9
+      ],
+      "shade": false,
+      "faces": {
+        "north": {
+          "texture": "#leds",
+          "uv": [
+            1,
+            0,
+            15,
+            6
+          ]
+        }
+      }
+    }
+  ]
+}

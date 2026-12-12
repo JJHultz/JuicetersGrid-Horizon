@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "juicetersgrid:item/managed_psu"
+  }
+}

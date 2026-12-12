@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:sand",
+    "minecraft:sand",
+    "minecraft:sand",
+    "#minecraft:coals"
+  ],
+  "result": {
+    "id": "juicetersgrid:silicon_blend",
+    "count": 2
+  }
+}

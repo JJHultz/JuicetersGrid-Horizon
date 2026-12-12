@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "facing=north,lit=false": {
+      "model": "juicetersgrid:block/solar_array"
+    },
+    "facing=north,lit=true": {
+      "model": "juicetersgrid:block/solar_array"
+    },
+    "facing=east,lit=false": {
+      "model": "juicetersgrid:block/solar_array"
+    },
+    "facing=east,lit=true": {
+      "model": "juicetersgrid:block/solar_array"
+    },
+    "facing=south,lit=false": {
+      "model": "juicetersgrid:block/solar_array"
+    },
+    "facing=south,lit=true": {
+      "model": "juicetersgrid:block/solar_array"
+    },
+    "facing=west,lit=false": {
+      "model": "juicetersgrid:block/solar_array"
+    },
+    "facing=west,lit=true": {
+      "model": "juicetersgrid:block/solar_array"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+[package]
+# Cargo's name and version are not the mod's identity: horizon-mod.toml is.
+name = "juicetersgrid"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# The pinned SDK's API crate. The launcher builds against its own copy of the same build.
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }

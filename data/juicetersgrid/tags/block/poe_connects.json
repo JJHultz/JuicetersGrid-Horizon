@@ -1,0 +1,18 @@
+{
+  "values": [
+    "juicetersgrid:terminal_cabinet",
+    "juicetersgrid:combustion_generator",
+    "juicetersgrid:solar_array",
+    "juicetersgrid:geothermal_tap",
+    "juicetersgrid:battery_bank",
+    "juicetersgrid:ge_bridge",
+    "juicetersgrid:fuel_cell",
+    "juicetersgrid:server_rack",
+    "juicetersgrid:chip_fabricator",
+    "juicetersgrid:material_digitizer",
+    "juicetersgrid:storage_terminal",
+    "juicetersgrid:decompiler",
+    "juicetersgrid:io_port",
+    "juicetersgrid:nano_fabricator"
+  ]
+}

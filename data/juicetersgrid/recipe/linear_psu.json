@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BIB",
+    "CPC",
+    "BWB"
+  ],
+  "key": {
+    "B": "minecraft:iron_bars",
+    "I": "minecraft:iron_block",
+    "C": "minecraft:copper_block",
+    "P": "juicetersgrid:bench_psu",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:linear_psu",
+    "count": 1
+  }
+}

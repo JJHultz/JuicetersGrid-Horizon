@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "juicetersgrid:block/storage_terminal_front_on",
+    "side": "juicetersgrid:block/storage_terminal_side",
+    "top": "juicetersgrid:block/storage_terminal_top"
+  }
+}

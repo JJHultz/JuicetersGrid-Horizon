@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "juicetersgrid:block/chip_fabricator_front_on",
+    "side": "juicetersgrid:block/chip_fabricator_side",
+    "top": "juicetersgrid:block/chip_fabricator_top"
+  }
+}

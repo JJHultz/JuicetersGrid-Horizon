@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "juicetersgrid:block/room_machine_services"
+  }
+}

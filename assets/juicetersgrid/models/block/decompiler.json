@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "juicetersgrid:block/decompiler_front",
+    "side": "juicetersgrid:block/decompiler_side",
+    "top": "juicetersgrid:block/decompiler_top"
+  }
+}
