@@ -14,6 +14,7 @@
 mod blocks;
 mod content;
 mod data;
+mod fabricator;
 mod grid;
 mod json;
 mod modules;
@@ -40,8 +41,7 @@ use mod_api::{
 use crate::power::{PowerKind, PowerPart};
 
 /// Machines that join networks but don't work until a later milestone.
-const LATER_MACHINES: [&str; 6] =
-    ["chip_fabricator", "material_digitizer", "storage_terminal", "decompiler", "io_port", "nano_fabricator"];
+const LATER_MACHINES: [&str; 4] = ["material_digitizer", "storage_terminal", "decompiler", "io_port"];
 
 #[derive(Default)]
 struct Mod;
@@ -106,6 +106,21 @@ impl Hooks for Mod {
             registrar.item_part(item, server_rack::ModuleTooltip);
             module_items.push(item);
         }
+
+        // The Chip and Nano Fabricators: four slots hoppers reach, a menu, and the part that runs them.
+        for tier in [fabricator::CHIP, fabricator::NANO] {
+            let name = fabricator::block(tier);
+            let block = registrar.block_key(&id(name));
+            registrar.block_container(&block, fabricator::container(tier));
+            registrar.block_part(block, blocks::FacingPart);
+            let entity = registrar.block_entity_type(name).blocks(&[name]).build();
+            if let Err(error) = registrar.block_entity_part(&entity, fabricator::FabricatorPart { tier }) {
+                context.refuse(&error.to_string());
+            }
+            registrar.menu_part(&fabricator::menu(tier), fabricator::FabricatorMenuPart { tier });
+            network.members.insert(block, true);
+        }
+        fabricator::register(registrar);
 
         for machine in LATER_MACHINES {
             let block = registrar.block_key(&id(machine));

@@ -61,6 +61,37 @@ impl Saved {
         self.put(key, Tag::Float(value.to_bits()));
     }
 
+    pub fn double(&self, key: &str) -> f64 {
+        match self.0.get(key) {
+            Some(Tag::Double(bits)) => f64::from_bits(*bits),
+            Some(Tag::Float(bits)) => f32::from_bits(*bits) as f64,
+            _ => 0.0,
+        }
+    }
+
+    pub fn set_double(&mut self, key: &str, value: f64) {
+        self.put(key, Tag::Double(value.to_bits()));
+    }
+
+    pub fn string(&self, key: &str) -> Option<String> {
+        match self.0.get(key) {
+            Some(Tag::String(value)) => Some(value.to_string_lossy()),
+            _ => None,
+        }
+    }
+
+    /// Sets the string, or removes the key for None.
+    pub fn set_string(&mut self, key: &str, value: Option<&str>) {
+        match value {
+            Some(value) => self.put(key, Tag::String(value.into())),
+            None => {
+                if let Tag::Compound(compound) = &mut self.0 {
+                    compound.retain(|k, _| k.to_string_lossy() != key);
+                }
+            }
+        }
+    }
+
     fn put(&mut self, key: &str, value: Tag) {
         if let Tag::Compound(compound) = &mut self.0 {
             compound.insert(key.into(), value);

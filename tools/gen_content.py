@@ -162,6 +162,9 @@ MENUS = {
     "power_block": {"slots": 1, "data_slots": 14},
     # The Server Rack: one hidden slot; its views and module part slots are drawn from the data.
     "server_rack": {"slots": 1, "data_slots": 242},
+    # Three inputs and the output; data as ChipFabricatorBlockEntity.data.
+    "chip_fabricator": {"slots": 4, "data_slots": 8},
+    "nano_fabricator": {"slots": 4, "data_slots": 8},
 }
 
 

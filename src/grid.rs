@@ -30,6 +30,8 @@ pub enum Role {
     Rack,
     /// A generator or a battery: it gives power.
     Source,
+    /// A machine (a fabricator): it asks for power as a rack does, and has no compute.
+    Machine,
 }
 
 /// What a member tells the network each tick.
@@ -73,6 +75,10 @@ impl Snapshot {
             placed: 0,
             claim: 0,
         }
+    }
+
+    pub fn machine(demand: i64) -> Snapshot {
+        Snapshot { role: Role::Machine, ..Snapshot::rack(demand, 0, 0, 0, 0) }
     }
 
     pub fn rack(demand: i64, compute10: i64, job_slots: i64, placed: i64, claim: i64) -> Snapshot {
@@ -786,7 +792,9 @@ fn pay(
     machines: i64,
     ups_wants: &HashMap<[i32; 3], i64>,
 ) -> Vec<([i32; 3], Outcome)> {
-    let demand: i64 = members.iter().map(|p| reports[p]).filter(|s| s.role == Role::Rack).map(|s| s.demand).sum();
+    // The racks' and the machines' demand, paid alike (`GridNetwork.tick`).
+    let demand: i64 = members.iter().map(|p| reports[p]).filter(|s| s.role != Role::Source).map(|s| s.demand).sum();
+    let working_machines = members.iter().filter(|p| reports[*p].role == Role::Machine).count() as i64;
     // What each source can give this tick, and what each has left as the network draws.
     let mut sources: Vec<([i32; 3], Snapshot)> =
         members.iter().map(|p| (*p, reports[p])).filter(|(_, s)| s.role == Role::Source).collect();
@@ -873,7 +881,7 @@ fn pay(
     let net = NetInfo {
         racks: racks.len() as i64,
         sources: sources.len() as i64,
-        machines,
+        machines: machines + working_machines,
         generation,
         demand,
         stored,
