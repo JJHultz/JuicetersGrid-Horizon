@@ -37,6 +37,7 @@ const CRT_Y: f32 = 17.0;
 const CRT_W: f32 = 118.0;
 const CRT_H: f32 = 68.0;
 const BUTTON_PARENT: i32 = 0;
+const BUTTON_RESEARCH: i32 = 1;
 const PARENT_BUTTON: [f32; 4] = [CRT_X + CRT_W - 52.0 - 2.0 - 42.0, CRT_Y + CRT_H + 3.0, 42.0, 12.0];
 const RESEARCH_BUTTON: [f32; 4] = [CRT_X + CRT_W - 52.0, CRT_Y + CRT_H + 3.0, 52.0, 12.0];
 
@@ -311,6 +312,10 @@ impl BlockEntityPart for RackPart {
     }
 
     fn menu_button(&self, host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {
+        if event.context.id == BUTTON_RESEARCH {
+            crate::research_screen::open_for(host, event.context.player, event.context.pos);
+            return;
+        }
         if event.context.id != BUTTON_PARENT {
             return;
         }
@@ -342,9 +347,12 @@ impl BlockEntityPart for RackPart {
 
     fn screen_click(&self, _host: &dyn ClientHost, event: &mut ScreenClickEvent<'_>) -> Option<i32> {
         let [x, y] = event.at;
-        let [bx, by, bw, bh] = PARENT_BUTTON;
+        let hit = |[bx, by, bw, bh]: [f32; 4]| !event.right && x >= bx && x < bx + bw && y >= by && y < by + bh;
+        if hit(RESEARCH_BUTTON) {
+            return Some(BUTTON_RESEARCH);
+        }
         let is_parent = slot(event.data, 6) == 1;
-        (!event.right && !is_parent && x >= bx && x < bx + bw && y >= by && y < by + bh).then_some(BUTTON_PARENT)
+        (!is_parent && hit(PARENT_BUTTON)).then_some(BUTTON_PARENT)
     }
 }
 
@@ -452,9 +460,8 @@ fn draw(event: &mut ScreenDrawEvent<'_>) {
         let [bx, by, bw, bh] = PARENT_BUTTON;
         let _ = draw.widget_button([ox + bx, oy + by, bw, bh], &Text::literal("Parent".to_owned()), true, false);
     }
-    // Research arrives in a later milestone.
     let [bx, by, bw, bh] = RESEARCH_BUTTON;
-    let _ = draw.widget_button([ox + bx, oy + by, bw, bh], &Text::literal("Research".to_owned()), false, false);
+    let _ = draw.widget_button([ox + bx, oy + by, bw, bh], &Text::literal("Research".to_owned()), true, false);
 
     draw.text("Terminal Cabinet", [ox + 8.0, oy + 5.0], crt::LABEL, false);
     draw.text("Inventory", [ox + 8.0, oy + GUI_H - 94.0], crt::LABEL, false);

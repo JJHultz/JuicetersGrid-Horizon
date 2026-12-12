@@ -22,6 +22,7 @@ mod rack;
 mod rack_commands;
 mod rack_screen;
 mod research;
+mod research_screen;
 mod research_tree;
 mod server_rack;
 mod sniffer;
@@ -31,7 +32,8 @@ use mod_api::{
     self, BlockDropsEvent, Command, CommandArgumentValue, CommandSource, Flow, Hooks, HostSide, LevelHost, LevelTickPostEvent,
     ClientHost, ClientTickPostEvent, ComponentTypesEvent, CraftingRecipeChoiceEvent, ItemCraftedEvent, LoopContext, PlayerLoggedInEvent,
     LivingEntityUseItemFinishEvent, LivingEntityUseItemStartEvent, PlayerContainerCloseEvent, PlayerContainerOpenEvent,
-    RegisterCommandsEvent, RegisterParticleProvidersEvent, Registrar,
+    RegisterCommandsEvent, RegisterParticleProvidersEvent, Registrar, ScreenMouseButtonPressedPreEvent,
+    ScreenMouseButtonReleasedPreEvent, ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent,
     RegistrationContext, RunModCommandEvent, ServerHost, Text, WorldLifecycleEvent,
 };
 
@@ -133,6 +135,7 @@ impl Hooks for Mod {
             registrar.item_part(item, sniffer::SnifferItem { spec });
         }
         sniffer::set_particle_key(registrar.particle_key(sniffer::PARTICLE));
+        research_screen::register(registrar);
 
         server_rack::set_keys(server_rack::Keys {
             parts: part_items,
@@ -153,6 +156,8 @@ impl Hooks for Mod {
         power::learn_fuels(&*host);
         research::tick(host);
         grid::solve(host, event.level);
+        let now = event.level.game_time(&*host).unwrap_or(0);
+        research_screen::tick(host, now);
     }
 
     /// A grid holding a research-locked recipe: the recipe for a player who has the research, else the lock.
@@ -172,6 +177,31 @@ impl Hooks for Mod {
 
     fn player_container_close(&self, _host: &mut dyn ServerHost, event: &mut PlayerContainerCloseEvent<'_>) {
         sniffer::menu_closed(event.player);
+    }
+
+    /// The research screen (the mod's own screen): drawn over the world, its input taken here.
+    fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
+        research_screen::render(host, event);
+    }
+
+    fn screen_mouse_button_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
+        research_screen::mouse_pressed(host, event)
+    }
+
+    fn screen_mouse_button_released_pre(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut ScreenMouseButtonReleasedPreEvent<'_>,
+    ) -> Flow {
+        research_screen::mouse_released(host, event)
+    }
+
+    fn screen_mouse_dragged_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseDraggedPreEvent<'_>) -> Flow {
+        research_screen::mouse_dragged(host, event)
+    }
+
+    fn screen_mouse_scrolled_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseScrolledPreEvent<'_>) -> Flow {
+        research_screen::mouse_scrolled(host, event)
     }
 
     /// A sniffer's hold-to-scan starts, unless the click opened a menu.
@@ -204,6 +234,7 @@ impl Hooks for Mod {
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPostEvent) {
         research::client_tick(host);
+        research_screen::client_tick(host);
     }
 
     /// A two-tall rack drops once, from its lower half: its upper half drops nothing (the loot tables can't
@@ -225,6 +256,7 @@ impl Hooks for Mod {
         power::forget_fuels();
         research::forget_all();
         sniffer::forget_menus();
+        research_screen::forget_all();
     }
 
     fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {

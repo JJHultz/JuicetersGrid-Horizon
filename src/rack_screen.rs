@@ -345,6 +345,7 @@ const ROLE_COLORS: [u32; 3] = [crt::GREEN, crt::BRIGHT, crt::AMBER];
 // Buttons the screens send.
 pub const B_PARENT: i32 = 0;
 pub const B_NOOP: i32 = 9;
+pub const B_RESEARCH: i32 = 10;
 pub const B_PRIORITY: i32 = 20;
 pub const B_ROW: i32 = 100;
 pub const B_LINK: i32 = 300;
@@ -588,7 +589,7 @@ fn draw_rack(host: &dyn ClientHost, draw: &mut dyn mod_api::DrawContext, data: &
     } else {
         draw_button(draw, o, PARENT, &tr(host, "juicetersgrid.rack.parent_button", &[]), true, mouse);
     }
-    draw_button(draw, o, RESEARCH, &tr(host, "juicetersgrid.research.button", &[]), false, mouse);
+    draw_button(draw, o, RESEARCH, &tr(host, "juicetersgrid.research.button", &[]), true, mouse);
 }
 
 fn draw_module(
@@ -922,6 +923,9 @@ pub fn click(_host: &dyn ClientHost, event: &mut ScreenClickEvent<'_>) -> Option
             if slot(data, 6) != 1 && inside(at, PARENT) {
                 return Some(B_PARENT);
             }
+            if inside(at, RESEARCH) {
+                return Some(B_RESEARCH);
+            }
             let u = u_at(at)?;
             let base = sr::base_of(&kinds(data), u)?;
             let k = kind_at(data, base)?;
@@ -998,8 +1002,6 @@ pub fn tooltip(host: &dyn ClientHost, event: &mut ScreenTooltipEvent<'_>) {
         View::Rack => {
             if slot(data, 6) != 1 && inside(at, PARENT) {
                 lines.push(tr(host, "juicetersgrid.rack.parent_tooltip", &[]));
-            } else if inside(at, RESEARCH) {
-                lines.push(format!("§7{}", tr(host, "juicetersgrid.milestone.later", &[])));
             } else if let Some(u) = u_at(at) {
                 match sr::base_of(&kinds(data), u).and_then(|b| kind_at(data, b).map(|k| (b, k))) {
                     None => {
@@ -1149,6 +1151,7 @@ pub fn button(host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {
     let mut list = load_modules(&event.entity.nbt);
     let at = |base: i32| list.iter().position(|m| m.base as i32 == base);
     match id {
+        B_RESEARCH => crate::research_screen::open_for(host, event.context.player, pos),
         B_PARENT => {
             let now = level.game_time(&*host).unwrap_or(0).max(1);
             put(&mut event.entity.nbt, sr::keys_claim(), Tag::Long(now));

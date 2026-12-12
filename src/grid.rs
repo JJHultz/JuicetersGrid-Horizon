@@ -278,6 +278,8 @@ struct LevelGrid {
     net_racks: Vec<Vec<[i32; 3]>>,
     /// The last solve's outcomes, waiting for their members' next ticks.
     outcomes: HashMap<[i32; 3], Outcome>,
+    /// Each member's network as the last solve found it, kept for reads between solves.
+    nets: HashMap<[i32; 3], NetInfo>,
     rack_outcomes: HashMap<[i32; 3], RackNet>,
     /// The networks the last walk found.
     networks: Vec<Walked>,
@@ -295,6 +297,11 @@ fn grid() -> std::sync::MutexGuard<'static, HashMap<LevelRef, LevelGrid>> {
 }
 
 /// A member's tick: what the last solve decided for it (taken, so it is applied once).
+/// The network of a member as the last solve found it (not taken: a screen's read).
+pub fn net_at(level: LevelRef, pos: [i32; 3]) -> Option<NetInfo> {
+    grid().get(&level)?.nets.get(&pos).copied()
+}
+
 pub fn take_outcome(level: LevelRef, pos: [i32; 3]) -> Option<Outcome> {
     grid().get_mut(&level)?.outcomes.remove(&pos)
 }
@@ -355,6 +362,7 @@ pub fn solve(host: &dyn ServerHost, level: LevelRef) {
     let racks = std::mem::take(&mut state.racks);
     let jobs = std::mem::take(&mut state.jobs);
     state.outcomes.clear();
+    state.nets.clear();
     state.rack_outcomes.clear();
     state.units.clear();
     state.unit_net.clear();
@@ -462,6 +470,7 @@ pub fn solve(host: &dyn ServerHost, level: LevelRef) {
             outcome.net.jobs_running = ran.running;
             outcome.net.jobs_waiting = ran.waiting;
             outcome.net.research = research;
+            state.nets.insert(*pos, outcome.net);
             state.outcomes.insert(*pos, *outcome);
         }
     }

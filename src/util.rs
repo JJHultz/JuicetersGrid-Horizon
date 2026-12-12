@@ -145,16 +145,22 @@ pub fn data_size(kb: i64) -> String {
     format!("{value} {unit}")
 }
 
-/// "1.5/4 MB": a used and total size in the total's unit.
+/// "1.5/4 MB" (`DataUnits.pair`): both sizes in the larger one's unit, or "64KB/1 GB" when the first is too
+/// small to read in that unit.
 pub fn data_pair(used_kb: i64, total_kb: i64) -> String {
-    let (_, unit) = data_parts(total_kb);
-    let scale = match unit {
-        "GB" => 1024.0 * 1024.0,
-        "MB" => 1024.0,
-        _ => 1.0,
+    const MB: i64 = 1024;
+    const GB: i64 = 1024 * 1024;
+    let big = used_kb.max(total_kb);
+    let unit = if big < MB { 1 } else if big < GB { MB } else { GB };
+    if used_kb > 0 && used_kb * 20 < unit {
+        return format!("{}/{}", data_size(used_kb).replace(' ', ""), data_size(total_kb));
+    }
+    let (scale, name) = match unit {
+        1 => return format!("{used_kb}/{total_kb} KB"),
+        MB => (MB as f64, "MB"),
+        _ => (GB as f64, "GB"),
     };
-    let (total, _) = data_parts(total_kb);
-    format!("{}/{} {unit}", trim(used_kb as f64 / scale), total)
+    format!("{}/{} {name}", trim(used_kb as f64 / scale), trim(total_kb as f64 / scale))
 }
 
 fn data_parts(kb: i64) -> (String, &'static str) {
@@ -167,12 +173,9 @@ fn data_parts(kb: i64) -> (String, &'static str) {
     }
 }
 
+/// `DataUnits.trim`: whole numbers and 100+ without a decimal, the rest to one place.
 fn trim(v: f64) -> String {
-    if (v - v.round()).abs() < 0.05 {
-        format!("{}", v.round() as i64)
-    } else {
-        format!("{v:.1}")
-    }
+    if v >= 100.0 || v == v.floor() { format!("{}", v.round() as i64) } else { format!("{v:.1}") }
 }
 
 /// The CRT's green-phosphor palette and line height, as the NeoForge screens drew it.
