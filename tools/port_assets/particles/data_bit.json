@@ -1,0 +1,10 @@
+{
+  "textures": [
+    "juicetersgrid:data_bit_0",
+    "juicetersgrid:data_bit_1"
+  ],
+  "horizon:behaviour": {
+    "velocity": [0.0, 0.0, 0.0],
+    "lifetime": 16
+  }
+}

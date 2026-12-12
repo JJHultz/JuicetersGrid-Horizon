@@ -24,12 +24,15 @@ mod rack_screen;
 mod research;
 mod research_tree;
 mod server_rack;
+mod sniffer;
 mod util;
 
 use mod_api::{
     self, BlockDropsEvent, Command, CommandArgumentValue, CommandSource, Flow, Hooks, HostSide, LevelHost, LevelTickPostEvent,
     ClientHost, ClientTickPostEvent, ComponentTypesEvent, CraftingRecipeChoiceEvent, ItemCraftedEvent, LoopContext, PlayerLoggedInEvent,
-    RegisterCommandsEvent, Registrar, RegistrationContext, RunModCommandEvent, ServerHost, Text, WorldLifecycleEvent,
+    LivingEntityUseItemFinishEvent, LivingEntityUseItemStartEvent, PlayerContainerCloseEvent, PlayerContainerOpenEvent,
+    RegisterCommandsEvent, RegisterParticleProvidersEvent, Registrar,
+    RegistrationContext, RunModCommandEvent, ServerHost, Text, WorldLifecycleEvent,
 };
 
 use crate::power::{PowerKind, PowerPart};
@@ -74,6 +77,7 @@ impl Hooks for Mod {
         if let Err(error) = registrar.block_entity_part(&entity, rack::RackPart) {
             context.refuse(&error.to_string());
         }
+        registrar.block_part(cabinet, sniffer::UploadPart);
         registrar.menu_part(rack::MENU, rack::RackMenuPart);
         let cabinet_item = registrar.item_key(&id(rack::BLOCK));
         registrar.item_part(cabinet_item, blocks::TallItemPart);
@@ -84,6 +88,7 @@ impl Hooks for Mod {
         registrar.block_container(&server_rack, server_rack::container());
         // Its own use answers first: modules in, modules out, a module's screen.
         registrar.block_part(server_rack, server_rack::ServerRackBlock);
+        registrar.block_part(server_rack, sniffer::UploadPart);
         registrar.block_part(server_rack, blocks::TallPart);
         let entity = registrar.block_entity_type(server_rack::BLOCK).blocks(&[server_rack::BLOCK]).build();
         if let Err(error) = registrar.block_entity_part(&entity, server_rack::ServerRackPart) {
@@ -122,6 +127,13 @@ impl Hooks for Mod {
         registrar.register_crafting_recipe_serializer("research_lock", research::ResearchLock { placeholder });
         registrar.item_part(placeholder, research::LockedRecipeItem);
 
+        // The Packet Sniffer and Deep Packet Inspector, and the bits they pull in.
+        for (name, spec) in sniffer::SNIFFERS {
+            let item = registrar.item_key(&id(name));
+            registrar.item_part(item, sniffer::SnifferItem { spec });
+        }
+        sniffer::set_particle_key(registrar.particle_key(sniffer::PARTICLE));
+
         server_rack::set_keys(server_rack::Keys {
             parts: part_items,
             modules: module_items,
@@ -152,6 +164,33 @@ impl Hooks for Mod {
         if event.recipe == research::LOCK_RECIPE {
             research::took_locked(host, event.player, event.inputs);
         }
+    }
+
+    fn player_container_open(&self, _host: &mut dyn ServerHost, event: &mut PlayerContainerOpenEvent<'_>) {
+        sniffer::menu_opened(event.player);
+    }
+
+    fn player_container_close(&self, _host: &mut dyn ServerHost, event: &mut PlayerContainerCloseEvent<'_>) {
+        sniffer::menu_closed(event.player);
+    }
+
+    /// A sniffer's hold-to-scan starts, unless the click opened a menu.
+    fn living_entity_use_item_start(&self, host: HostSide, event: &mut LivingEntityUseItemStartEvent<'_>) -> Flow {
+        match host {
+            HostSide::Server(host) if !sniffer::start_scan(&*host, event.stack) => Flow::Cancel,
+            _ => Flow::Continue,
+        }
+    }
+
+    /// A sniffer's hold-to-scan ends: its scan counts.
+    fn living_entity_use_item_finish(&self, host: HostSide, event: &mut LivingEntityUseItemFinishEvent<'_>) {
+        if let HostSide::Server(host) = host {
+            sniffer::finish_scan(host, event);
+        }
+    }
+
+    fn register_particle_providers(&self, _context: &RegistrationContext, event: &mut RegisterParticleProvidersEvent<'_>) {
+        event.providers.register(sniffer::PARTICLE.to_owned(), std::sync::Arc::new(sniffer::DataBit));
     }
 
     /// The Java mod's item components this port uses.
@@ -185,12 +224,14 @@ impl Hooks for Mod {
         grid::clear();
         power::forget_fuels();
         research::forget_all();
+        sniffer::forget_menus();
     }
 
     fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
         event.commands.push(Command::op("jg info <pos:block_pos>", 2));
         event.commands.extend(rack_commands::usages());
         event.commands.extend(research::usages());
+        event.commands.extend(sniffer::usages());
     }
 
     fn run_mod_command(&self, host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flow {
@@ -242,7 +283,8 @@ impl Hooks for Mod {
             kb: integer("kb").map(i64::from),
             source: player.map(|p| p.uuid()),
         };
-        if let Some(text) = research::run(host, &literals, &research_args) {
+        let sniffed = sniffer::run(host, &literals, integer("kb").map(i64::from), player.map(|p| p.uuid()));
+        if let Some(text) = sniffed.or_else(|| research::run(host, &literals, &research_args)) {
             let _ = host.commands().feedback(text);
             return Flow::Cancel;
         }

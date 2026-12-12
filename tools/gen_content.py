@@ -183,10 +183,11 @@ def reset(path):
 
 
 def copy_assets():
-    for sub in ("models", "items", "textures"):
+    for sub in ("models", "items", "textures", "particles"):
         reset(os.path.join(OUT_ASSETS, sub))
         shutil.copytree(os.path.join(SRC_ASSETS, sub), os.path.join(OUT_ASSETS, sub))
-    shutil.copytree(os.path.join(PORT_ART, "textures"), os.path.join(OUT_ASSETS, "textures"), dirs_exist_ok=True)
+    for sub in ("textures", "particles"):
+        shutil.copytree(os.path.join(PORT_ART, sub), os.path.join(OUT_ASSETS, sub), dirs_exist_ok=True)
     for name in PORT_ITEMS:
         write_json(os.path.join(OUT_ASSETS, "models", "item", name + ".json"),
                    {"parent": "minecraft:item/generated", "textures": {"layer0": f"{MOD}:item/{name}"}})
