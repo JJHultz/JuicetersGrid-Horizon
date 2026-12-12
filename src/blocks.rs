@@ -153,8 +153,9 @@ impl ItemPart for TallItemPart {
 /// A rack part's numbers on its tooltip (`RackPartItem.appendHoverText`).
 pub struct PartTooltip;
 
-const GRAY: u32 = 0xFFAAAAAA;
-const BLUE: u32 = 0xFF5555FF;
+const GRAY: u32 = util::tooltip_color(0xFFAAAAAA);
+const GREEN: u32 = util::tooltip_color(0xFF55FF55);
+const BLUE: u32 = util::tooltip_color(0xFF5555FF);
 
 #[mod_api::horizon_part]
 impl ItemPart for PartTooltip {
@@ -175,7 +176,11 @@ impl ItemPart for PartTooltip {
                 }
             }
             content::PartType::Storage | content::PartType::Tape => {
-                line(format!("Holds {}", util::data_size(p.storage_kb)), GRAY)
+                line(format!("Holds {}", util::data_size(p.storage_kb)), GRAY);
+                let stored = crate::data::stored_on(event.stack);
+                if p.storage_kb > 0 && stored > 0 {
+                    line(format!("Data: {} / {}", util::data_size(stored), util::data_size(p.storage_kb)), GREEN);
+                }
             }
             content::PartType::Psu => line(format!("Supplies up to {} FE/t", p.psu_fe_t), GRAY),
             content::PartType::Cooling => line(format!("Cooling: {}", p.cooling), GRAY),

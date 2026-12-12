@@ -104,6 +104,44 @@ pub struct NetInfo {
     pub stored: i64,
     pub compute10: i64,
     pub job_slots: i64,
+    /// Research data on the racks' drives and tapes, and what they hold, KB.
+    pub data_kb: i64,
+    pub capacity_kb: i64,
+    /// Jobs that ran last tick, and jobs waiting for a unit.
+    pub jobs_running: i64,
+    pub jobs_waiting: i64,
+    /// The network's research job, if it has one.
+    pub research: Option<NetResearch>,
+}
+
+/// A network's research job, as its racks' screens show it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NetResearch {
+    /// The rack it runs on.
+    pub pos: [i32; 3],
+    /// Its node's index in the tree.
+    pub node: usize,
+    pub owner: u128,
+    pub permille: i32,
+    /// Seconds left at last tick's rate; -1 while it waits for a unit (or, done, for its owner).
+    pub eta: i32,
+}
+
+/// Something that wants the network's compute this tick (`JobHost`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JobRequest {
+    /// Research (training), else machine work.
+    pub research: bool,
+    /// Runs after every other job, on a unit with nothing else (a Sim Card).
+    pub background: bool,
+    pub queued_at: i64,
+    /// Wants compute now (a research job that is done waits for its owner instead).
+    pub wants: bool,
+    /// A research job: its node, owner, progress and cycles left.
+    pub node: Option<usize>,
+    pub owner: u128,
+    pub permille: i32,
+    pub left: f64,
 }
 
 /// One case of a Server Rack, as a compute unit sees it (`RackBlockEntity.CaseUnit`).
@@ -135,6 +173,9 @@ pub struct RackReport {
     pub placed: i64,
     /// FE its UPS modules can take this tick.
     pub ups_wants: i64,
+    /// Research data on its drives and tapes, and what they hold, KB.
+    pub stored_kb: i64,
+    pub capacity_kb: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -230,6 +271,11 @@ struct LevelGrid {
     /// This tick's reports.
     reports: HashMap<[i32; 3], Snapshot>,
     racks: HashMap<[i32; 3], RackReport>,
+    jobs: HashMap<[i32; 3], JobRequest>,
+    /// Cycles each job got from its unit in the last solve, waiting for its next tick.
+    job_cycles: HashMap<[i32; 3], f64>,
+    /// The racks of each network of the last solve, parent first (`byParentFirst`).
+    net_racks: Vec<Vec<[i32; 3]>>,
     /// The last solve's outcomes, waiting for their members' next ticks.
     outcomes: HashMap<[i32; 3], Outcome>,
     rack_outcomes: HashMap<[i32; 3], RackNet>,
@@ -263,6 +309,24 @@ pub fn report_rack(level: LevelRef, pos: [i32; 3], rack: RackReport) {
     grid().entry(level).or_default().racks.insert(pos, rack);
 }
 
+/// A job's tick: it wants compute (`JobHost.wantsCompute`), or shows a job that waits.
+pub fn report_job(level: LevelRef, pos: [i32; 3], job: JobRequest) {
+    grid().entry(level).or_default().jobs.insert(pos, job);
+}
+
+/// A job's tick: the cycles its unit gave it in the last solve (taken, so they count once).
+pub fn take_job_cycles(level: LevelRef, pos: [i32; 3]) -> f64 {
+    grid().get_mut(&level).and_then(|g| g.job_cycles.remove(&pos)).unwrap_or(0.0)
+}
+
+/// The racks of the network a member is in, parent first, as the last solve found them.
+pub fn network_racks(level: LevelRef, pos: [i32; 3]) -> Option<Vec<[i32; 3]>> {
+    let all = grid();
+    let state = all.get(&level)?;
+    let net = *state.unit_net.get(&pos)?;
+    state.net_racks.get(net).cloned()
+}
+
 /// A rack's tick: what the last solve worked out for its switch and units.
 pub fn take_rack_outcome(level: LevelRef, pos: [i32; 3]) -> Option<RackNet> {
     grid().get_mut(&level)?.rack_outcomes.remove(&pos)
@@ -289,10 +353,13 @@ pub fn solve(host: &dyn ServerHost, level: LevelRef) {
     };
     let reports = std::mem::take(&mut state.reports);
     let racks = std::mem::take(&mut state.racks);
+    let jobs = std::mem::take(&mut state.jobs);
     state.outcomes.clear();
     state.rack_outcomes.clear();
     state.units.clear();
     state.unit_net.clear();
+    state.net_racks.clear();
+    state.job_cycles.clear();
     if reports.is_empty() {
         state.networks.clear();
         state.walked_for.clear();
@@ -357,16 +424,110 @@ pub fn solve(host: &dyn ServerHost, level: LevelRef) {
                 },
             );
         }
+        // Jobs: each to the unit where it runs fastest (`GridNetwork.runJobs`).
+        let net_jobs: Vec<([i32; 3], JobRequest)> = jobs
+            .iter()
+            .filter(|(pos, _)| network.nodes.contains(*pos) || present.contains(*pos))
+            .map(|(pos, job)| (*pos, *job))
+            .collect();
+        let ran = run_jobs(&units, &net_jobs);
+        let research = net_jobs.iter().find_map(|(pos, job)| {
+            let node = job.node?;
+            let rate = ran.cycles.get(pos).copied().unwrap_or(0.0);
+            let eta = if rate > 0.0 { (job.left / rate / 20.0).ceil().min(32767.0) as i32 } else { -1 };
+            Some(NetResearch { pos: *pos, node, owner: job.owner, permille: job.permille, eta })
+        });
+        state.job_cycles.extend(ran.cycles.iter().map(|(p, c)| (*p, *c)));
+
+        // Racks parent first, then by position (`byParentFirst`), and the data their drives hold.
+        let parent = paid.iter().find(|(_, o)| o.parent).map(|(p, _)| *p);
+        let mut order: Vec<[i32; 3]> = net_racks.iter().map(|(p, _)| *p).collect();
+        order.sort_by_key(|p| (Some(*p) != parent, as_long(*p)));
+        let data_kb: i64 = net_racks.iter().map(|(_, r)| r.stored_kb).sum();
+        let capacity_kb: i64 = net_racks.iter().map(|(_, r)| r.capacity_kb).sum();
+
         let index = state.units.len();
         for pos in &present {
             state.unit_net.insert(*pos, index);
         }
+        for (pos, _) in &net_jobs {
+            state.unit_net.entry(*pos).or_insert(index);
+        }
         state.units.push(units);
+        state.net_racks.push(order);
         for (pos, outcome) in &mut paid {
             outcome.net.job_slots = job_slots;
+            outcome.net.data_kb = data_kb;
+            outcome.net.capacity_kb = capacity_kb;
+            outcome.net.jobs_running = ran.running;
+            outcome.net.jobs_waiting = ran.waiting;
+            outcome.net.research = research;
             state.outcomes.insert(*pos, *outcome);
         }
     }
+}
+
+/// What the jobs got this tick.
+#[derive(Default)]
+pub struct JobRun {
+    pub cycles: HashMap<[i32; 3], f64>,
+    pub running: i64,
+    pub waiting: i64,
+}
+
+/// `GridNetwork.runJobs`: background jobs last, then oldest first; each to the unit with a free slot that takes
+/// its kind and where it would run fastest with one more job. A unit's CPU is shared equally by its jobs, its
+/// GPU by its research jobs.
+pub fn run_jobs(units: &[UnitInfo], jobs: &[([i32; 3], JobRequest)]) -> JobRun {
+    let mut order: Vec<&([i32; 3], JobRequest)> = jobs.iter().filter(|(_, j)| j.wants).collect();
+    order.sort_by_key(|(pos, j)| (j.background, j.queued_at, as_long(*pos)));
+    // Per unit: (jobs, training jobs).
+    let mut load: Vec<(i64, i64)> = vec![(0, 0); units.len()];
+    let mut placed: Vec<([i32; 3], bool, usize)> = Vec::new();
+    let mut run = JobRun::default();
+    for (pos, job) in order {
+        let takes = |u: &UnitInfo, (n, _): (i64, i64)| {
+            let role_ok = match u.role {
+                1 => job.research,
+                2 => !job.research,
+                _ => true,
+            };
+            n < u.slots.max(1) && role_ok && (job.research || u.compute > 0.0) && (!job.background || n == 0)
+        };
+        let share = |u: &UnitInfo, (n, t): (i64, i64)| {
+            let cpu = u.compute as f64 / (n + 1) as f64;
+            if job.research { cpu + u.gpu as f64 / (t + 1) as f64 } else { cpu }
+        };
+        let best = (0..units.len())
+            .filter(|&i| takes(&units[i], load[i]))
+            .fold(None::<usize>, |best, i| match best {
+                Some(b) if share(&units[b], load[b]) >= share(&units[i], load[i]) => Some(b),
+                _ => Some(i),
+            });
+        match best {
+            Some(i) => {
+                load[i].0 += 1;
+                if job.research {
+                    load[i].1 += 1;
+                }
+                placed.push((*pos, job.research, i));
+                run.running += 1;
+            }
+            None => run.waiting += 1,
+        }
+    }
+    for (pos, research, i) in placed {
+        let (u, (n, t)) = (&units[i], load[i]);
+        if u.compute + u.gpu <= 0.0 || n == 0 {
+            continue;
+        }
+        let cpu = u.compute as f64 / n as f64;
+        let rate = if research && t > 0 { cpu + u.gpu as f64 / t as f64 } else { cpu };
+        if rate > 0.0 {
+            run.cycles.insert(pos, rate);
+        }
+    }
+    run
 }
 
 /// `BlockPos.asLong`, the order Java breaks ties in.
@@ -709,6 +870,7 @@ fn pay(
         stored,
         compute10,
         job_slots,
+        ..Default::default()
     };
     members
         .iter()
@@ -724,6 +886,43 @@ fn pay(
             (*pos, outcome)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod job_tests {
+    use super::*;
+
+    fn unit(role: u8, compute: f32, gpu: f32, slots: i64) -> UnitInfo {
+        UnitInfo { kind: UnitKind::Case, racks: vec![], base: 0, role, compute, gpu, slots }
+    }
+
+    fn job(research: bool, queued_at: i64) -> JobRequest {
+        JobRequest { research, background: false, queued_at, wants: true, node: None, owner: 0, permille: 0, left: 0.0 }
+    }
+
+    #[test]
+    fn jobs_go_where_they_run_fastest() {
+        // A CPU unit and a GPU unit; research gets CPU and GPU, machine work only CPU.
+        let units = [unit(0, 10.0, 0.0, 2), unit(0, 2.0, 30.0, 1)];
+        let run = run_jobs(&units, &[([0, 0, 0], job(true, 1)), ([1, 0, 0], job(false, 2)), ([2, 0, 0], job(false, 3))]);
+        assert_eq!(run.cycles[&[0, 0, 0]], 32.0);
+        assert_eq!(run.cycles[&[1, 0, 0]], 5.0);
+        assert_eq!(run.cycles[&[2, 0, 0]], 5.0);
+        assert_eq!((run.running, run.waiting), (3, 0));
+    }
+
+    #[test]
+    fn roles_slots_and_waiting() {
+        let units = [unit(2, 10.0, 0.0, 1)];
+        // A machines-only unit won't train; the oldest machine job takes its one slot.
+        let run = run_jobs(&units, &[([0, 0, 0], job(true, 1)), ([1, 0, 0], job(false, 3)), ([2, 0, 0], job(false, 2))]);
+        assert_eq!(run.cycles.len(), 1);
+        assert_eq!(run.cycles[&[2, 0, 0]], 10.0);
+        assert_eq!((run.running, run.waiting), (1, 2));
+        // A job that is done waits without asking.
+        let done = JobRequest { wants: false, ..job(true, 0) };
+        assert_eq!(run_jobs(&[unit(0, 5.0, 0.0, 1)], &[([0, 0, 0], done)]).running, 0);
+    }
 }
 
 #[cfg(test)]

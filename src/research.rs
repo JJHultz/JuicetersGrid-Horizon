@@ -17,9 +17,11 @@ use std::sync::Mutex;
 
 use mod_api::{
     AttachmentCodec, AttachmentError, AttachmentType, ClientHost, Compound, CraftingGrid, CraftingRecipeChoiceEvent,
-    CraftingRecipeCodec, CraftingRecipeKind, Flow, Holder, InventoryTickEvent, ItemKey, ItemStack, LoopSide,
-    OnEntityItemUpdateEvent, ServerHost, Tag, Text,
+    CraftingRecipeCodec, CraftingRecipeKind, Flow, Holder, InventoryTickEvent, ItemKey, ItemStack, LevelRef,
+    LoopSide, OnEntityItemUpdateEvent, ServerHost, SoundSource, Tag, Text,
 };
+
+use crate::grid::{self, JobRequest};
 
 use crate::json::Json;
 use crate::research_tree::NODES;
@@ -561,63 +563,379 @@ impl mod_api::ItemPart for LockedRecipeItem {
     }
 }
 
+// --- training: a rack's research job (`RackBlockEntity` jobNode, jobOwner, jobProgress) ----------------
+
+const KEY_JOB_NODE: &str = "job_node";
+const KEY_JOB_OWNER: &str = "job_owner";
+const KEY_JOB_PROGRESS: &str = "job_progress";
+const KEY_JOB_QUEUED: &str = "job_queued_at";
+
+/// The research a rack trains for its network.
+#[derive(Clone, Copy, Debug)]
+pub struct Job {
+    pub node: &'static Node,
+    pub owner: u128,
+    pub progress: f64,
+    pub queued_at: i64,
+}
+
+impl Job {
+    pub fn read(nbt: &Compound) -> Option<Job> {
+        use crate::server_rack::{get, string};
+        let node = string(nbt, KEY_JOB_NODE).and_then(|id| by_id(&id))?;
+        let owner = string(nbt, KEY_JOB_OWNER).and_then(|u| parse_uuid(&u))?;
+        let progress = match get(nbt, KEY_JOB_PROGRESS) {
+            Some(Tag::Double(bits)) => f64::from_bits(*bits),
+            Some(Tag::Float(bits)) => f32::from_bits(*bits) as f64,
+            _ => 0.0,
+        };
+        let queued_at = match get(nbt, KEY_JOB_QUEUED) {
+            Some(Tag::Long(v)) => *v,
+            Some(Tag::Int(v)) => *v as i64,
+            _ => 0,
+        };
+        Some(Job { node, owner, progress: if progress.is_finite() { progress.max(0.0) } else { 0.0 }, queued_at })
+    }
+
+    pub fn write(&self, nbt: &mut Compound) {
+        use crate::server_rack::put;
+        put(nbt, KEY_JOB_NODE, Tag::String(self.node.id.into()));
+        put(nbt, KEY_JOB_OWNER, Tag::String(uuid_string(self.owner).as_str().into()));
+        put(nbt, KEY_JOB_PROGRESS, Tag::Double(self.progress.to_bits()));
+        put(nbt, KEY_JOB_QUEUED, Tag::Long(self.queued_at));
+    }
+
+    pub fn clear(nbt: &mut Compound) {
+        for key in [KEY_JOB_NODE, KEY_JOB_OWNER, KEY_JOB_PROGRESS, KEY_JOB_QUEUED] {
+            crate::server_rack::take(nbt, key);
+        }
+    }
+
+    fn cycles(&self) -> f64 {
+        self.node.cycles.max(1) as f64
+    }
+
+    /// 0-1000.
+    pub fn permille(&self) -> i32 {
+        (self.progress * 1000.0 / self.cycles()).clamp(0.0, 1000.0) as i32
+    }
+}
+
+/// A UUID as Java writes it (`8-4-4-4-12` hex digits).
+pub fn uuid_string(uuid: u128) -> String {
+    let h = format!("{uuid:032x}");
+    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+}
+
+pub fn parse_uuid(text: &str) -> Option<u128> {
+    let hex: String = text.chars().filter(|c| *c != '-').collect();
+    if hex.len() != 32 {
+        return None;
+    }
+    u128::from_str_radix(&hex, 16).ok()
+}
+
+/// A rack's tick: its research job runs on what its unit gave it last tick, ends for its owner (who must be
+/// on to learn it: a done job waits for them), and asks for compute again. The rack's job permille, or -1.
+pub fn tick_job(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], nbt: &mut Compound) -> i32 {
+    let cycles = grid::take_job_cycles(level, pos);
+    let Some(mut job) = Job::read(nbt) else {
+        Job::clear(nbt);
+        return -1;
+    };
+    job.progress = (job.progress + cycles).min(job.cycles());
+    let done = job.progress >= job.cycles();
+    if done && finish(host, level, pos, &job) {
+        Job::clear(nbt);
+        return -1;
+    }
+    job.write(nbt);
+    grid::report_job(
+        level,
+        pos,
+        JobRequest {
+            research: true,
+            background: false,
+            queued_at: job.queued_at,
+            wants: !done,
+            node: Some(job.node.index()),
+            owner: job.owner,
+            permille: job.permille(),
+            left: job.cycles() - job.progress,
+        },
+    );
+    job.permille()
+}
+
+fn styled(text: Text, color: &str) -> Text {
+    let mut style = mod_api::text::TextStyle::default();
+    style.color = Some(color.to_owned());
+    text.with_style(style)
+}
+
+fn node_name(node: &Node) -> Text {
+    Text::translate(&node.name_key(), vec![])
+}
+
+fn tr(key: &str, args: Vec<Text>) -> Text {
+    Text::translate(&format!("{MOD}.{key}"), args)
+}
+
+/// Unlocks a done job's node for its owner, with the Java mod's message and sounds. False while they're off.
+fn finish(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], job: &Job) -> bool {
+    let id = job.node.id.to_owned();
+    if !update(host, job.owner, |r| {
+        r.unlocked.insert(id);
+    }) {
+        return false;
+    }
+    if let Some(p) = host.player(job.owner) {
+        let _ = p.tell(host, styled(tr("research.done", vec![node_name(job.node)]), "green"));
+        if let Some(at) = p.entity().position(&*host) {
+            level.play_sound(host, "minecraft:block.note_block.bit", at, SoundSource::Players, 0.8, 2.0);
+        }
+    }
+    let center = [pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5];
+    level.play_sound(host, "minecraft:block.note_block.chime", center, SoundSource::Blocks, 0.6, 1.5);
+    true
+}
+
+/// The rack on `pos`'s network that trains something, and its job.
+pub fn network_job(host: &mut dyn ServerHost, pos: [i32; 3]) -> Option<([i32; 3], Job)> {
+    let level = crate::util::level_now(host)?;
+    let racks = grid::network_racks(level, pos).unwrap_or_else(|| vec![pos]);
+    racks.into_iter().find_map(|p| {
+        let data = host.block_entity(level, p)?.data(&*host)?;
+        Job::read(&data).map(|job| (p, job))
+    })
+}
+
+fn overlay(host: &mut dyn ServerHost, player: u128, text: Text) {
+    if let Some(p) = host.player(player) {
+        let _ = p.action_bar(host, text);
+    }
+}
+
+/// `ResearchMenu.start`: `player` starts training `node` on the rack at `rack` (its lower half), paying its data
+/// from the network.
+pub fn start(host: &mut dyn ServerHost, player: u128, rack: [i32; 3], node: &'static Node) -> bool {
+    let r = of(host, player);
+    if !r.can_start(node) {
+        if !r.has(node.id) {
+            overlay(host, player, styled(tr("research.locked", vec![]), "red"));
+        }
+        return false;
+    }
+    if network_job(host, rack).is_some() {
+        overlay(host, player, styled(tr("research.busy", vec![]), "red"));
+        return false;
+    }
+    if !crate::data::take(host, rack, node.data_kb) {
+        let (stored, _) = crate::data::network_totals(host, rack);
+        let line = tr(
+            "research.no_data",
+            vec![Text::literal(crate::util::data_size(node.data_kb)), Text::literal(crate::util::data_size(stored))],
+        );
+        overlay(host, player, styled(line, "red"));
+        return false;
+    }
+    let Some(level) = crate::util::level_now(host) else {
+        return false;
+    };
+    let queued_at = level.game_time(&*host).unwrap_or(0);
+    let job = Job { node, owner: player, progress: 0.0, queued_at };
+    let mut c = Compound::new();
+    job.write(&mut c);
+    if let Some(entity) = host.block_entity(level, rack) {
+        let _ = entity.merge_data(host, c);
+    }
+    let line = tr("research.started", vec![node_name(node), Text::literal(crate::util::data_size(node.data_kb))]);
+    overlay(host, player, styled(line, "green"));
+    true
+}
+
+fn clear_job_at(host: &mut dyn ServerHost, rack: [i32; 3]) {
+    let Some(level) = crate::util::level_now(host) else {
+        return;
+    };
+    let Some(entity) = host.block_entity(level, rack) else {
+        return;
+    };
+    if let Some(mut data) = entity.data(&*host) {
+        Job::clear(&mut data);
+        let _ = entity.replace_data(host, data);
+    }
+}
+
+/// `ResearchMenu.cancel`: the owner of the network's job stops it; its data goes back to the network.
+pub fn cancel(host: &mut dyn ServerHost, player: u128, rack: [i32; 3]) -> bool {
+    let Some((at, job)) = network_job(host, rack) else {
+        return false;
+    };
+    if job.owner != player {
+        return false;
+    }
+    clear_job_at(host, at);
+    let refund = crate::data::insert(host, rack, job.node.data_kb);
+    let line = tr("research.cancelled", vec![Text::literal(crate::util::data_size(refund))]);
+    overlay(host, player, styled(line, "yellow"));
+    true
+}
+
 // --- /jg research ------------------------------------------------------------------------------------
 
 pub fn usages() -> Vec<mod_api::Command> {
-    ["jg research list", "jg research grant <node:word>", "jg research revoke <node:word>", "jg research scans reset"]
-        .into_iter()
-        .map(|usage| mod_api::Command::op(usage, 2))
-        .collect()
+    [
+        "jg research list",
+        "jg research list <player:player_name>",
+        "jg research grant <player:player_name> <node:word>",
+        "jg research revoke <player:player_name> <node:word>",
+        "jg research finish <pos:block_pos>",
+        "jg research train <pos:block_pos> <node:word>",
+        "jg research cancel <pos:block_pos>",
+        "jg data add <pos:block_pos> <kb:integer>",
+        "jg scans reset",
+        "jg scans reset <player:player_name>",
+    ]
+    .into_iter()
+    .map(|usage| mod_api::Command::op(usage, 2))
+    .collect()
 }
 
-/// `/jg research ...` for the player running it.
-pub fn run(host: &mut dyn ServerHost, literals: &[&str], node: Option<&str>, player: Option<u128>) -> Option<Text> {
+/// What a `/jg research`, `/jg data` or `/jg scans` command was given.
+pub struct Args<'a> {
+    pub node: Option<&'a str>,
+    pub player_name: Option<&'a str>,
+    pub pos: Option<[i32; 3]>,
+    pub kb: Option<i64>,
+    /// Who ran it, if a player did.
+    pub source: Option<u128>,
+}
+
+/// `/jg research ...`, `/jg data add` and `/jg scans reset`.
+pub fn run(host: &mut dyn ServerHost, literals: &[&str], args: &Args) -> Option<Text> {
     let lit = |s: String| Text::literal(s);
-    let ["jg", "research", ..] = literals else {
+    if !matches!(literals, ["jg", "research", ..] | ["jg", "data", ..] | ["jg", "scans", ..]) {
         return None;
+    }
+    // The named player, else whoever ran it.
+    let target = match args.player_name {
+        Some(name) => host.players().player_by_name(name).map(|p| p.uuid()),
+        None => args.source,
     };
-    let Some(player) = player else {
-        return Some(lit("Run it as a player.".into()));
+    let Some(target) = target else {
+        return Some(lit(match args.player_name {
+            Some(name) => format!("{name} isn't on."),
+            None => "Name a player.".into(),
+        }));
     };
-    let all: Vec<&str> = NODES.iter().filter(|n| !n.preview() && !n.is_root()).map(|n| n.id).collect();
     let pick = |node: Option<&str>| -> Result<Vec<&'static str>, String> {
         match node {
             Some("all") => Ok(NODES.iter().filter(|n| !n.preview() && !n.is_root()).map(|n| n.id).collect()),
-            Some(id) => by_id(id).map(|n| vec![n.id]).ok_or(format!("No research node '{id}'.")),
+            Some(id) => by_id(id).map(|n| vec![n.id]).ok_or_else(|| "Unknown research node (try tab completion).".into()),
             None => Err("Name a node, or all.".into()),
         }
     };
     Some(match literals {
-        [_, _, "list"] => {
-            let r = of(host, player);
+        [_, "research", "list"] => {
+            let r = of(host, target);
+            let trainable = NODES.iter().filter(|n| !n.preview() && !n.is_root()).count();
             lit(format!(
-                "{} of {} researched: {}. {} things scanned.",
+                "{} of {trainable} researched: {}. {} things scanned.",
                 r.unlocked.len(),
-                all.len(),
                 r.unlocked.iter().cloned().collect::<Vec<_>>().join(", "),
                 r.scans.len()
             ))
         }
-        [_, _, "grant"] => match pick(node) {
+        [_, "research", "grant"] => match pick(args.node) {
             Ok(ids) => {
-                update(host, player, |r| r.unlocked.extend(ids.iter().map(|id| (*id).to_owned())));
+                update(host, target, |r| r.unlocked.extend(ids.iter().map(|id| (*id).to_owned())));
                 lit(format!("Researched {}.", ids.join(", ")))
             }
             Err(e) => lit(e),
         },
-        [_, _, "revoke"] => match pick(node) {
+        [_, "research", "revoke"] => match pick(args.node) {
             Ok(ids) => {
-                update(host, player, |r| r.unlocked.retain(|u| !ids.contains(&u.as_str())));
+                update(host, target, |r| r.unlocked.retain(|u| !ids.contains(&u.as_str())));
                 lit(format!("Forgot {}.", ids.join(", ")))
             }
             Err(e) => lit(e),
         },
-        [_, _, "scans", "reset"] => {
-            update(host, player, |r| r.scans.clear());
+        [_, "research", "train"] => {
+            let (Some(pos), Ok(ids)) = (args.pos, pick(args.node)) else {
+                return Some(lit("Give a rack and a node.".into()));
+            };
+            let Some(node) = by_id(ids[0]) else {
+                return Some(lit("Unknown research node.".into()));
+            };
+            let Some(rack) = rack_at(host, pos) else {
+                return Some(lit("That's not a rack.".into()));
+            };
+            if start(host, target, rack, node) {
+                lit(format!("Training {} on the rack at {:?}.", node.id, rack))
+            } else {
+                lit("It didn't start (see the action bar).".into())
+            }
+        }
+        [_, "research", "cancel"] => {
+            let Some(rack) = args.pos.and_then(|p| rack_at(host, p)) else {
+                return Some(lit("That's not a rack.".into()));
+            };
+            if cancel(host, target, rack) { lit("Cancelled.".into()) } else { lit("No job of yours on that network.".into()) }
+        }
+        [_, "research", "finish"] => {
+            let Some(rack) = args.pos.and_then(|p| rack_at(host, p)) else {
+                return Some(lit("That's not a rack.".into()));
+            };
+            let Some(level) = crate::util::level_now(host) else {
+                return None;
+            };
+            let Some((at, mut job)) = network_job(host, rack) else {
+                return Some(lit("That network isn't training anything.".into()));
+            };
+            job.progress = job.cycles();
+            if finish(host, level, at, &job) {
+                clear_job_at(host, at);
+                lit(format!("Finished {}.", job.node.id))
+            } else {
+                // Done, waiting for its owner: it ends when they're back.
+                let mut c = Compound::new();
+                job.write(&mut c);
+                if let Some(entity) = host.block_entity(level, at) {
+                    let _ = entity.merge_data(host, c);
+                }
+                lit(format!("{} is done; its owner learns it when they're back.", job.node.id))
+            }
+        }
+        [_, "data", "add"] => {
+            let (Some(pos), Some(kb)) = (args.pos, args.kb) else {
+                return Some(lit("Give a rack and the KB.".into()));
+            };
+            let Some(rack) = rack_at(host, pos) else {
+                return Some(lit("That's not a rack.".into()));
+            };
+            let moved = crate::data::insert(host, rack, kb.clamp(1, 100_000));
+            let (stored, capacity) = crate::data::network_totals(host, rack);
+            lit(format!("Wrote {moved} KB (network now {stored} / {capacity} KB)."))
+        }
+        [_, "scans", "reset"] => {
+            update(host, target, |r| r.scans.clear());
             lit("Scan history cleared.".into())
         }
         _ => return None,
     })
+}
+
+/// The lower half of the rack (Terminal Cabinet or Server Rack) at `pos`.
+pub fn rack_at(host: &mut dyn ServerHost, pos: [i32; 3]) -> Option<[i32; 3]> {
+    let level = crate::util::level_now(host)?;
+    let block = level.block(&*host, pos)?.id(&*host);
+    let ours = [crate::rack::BLOCK, crate::server_rack::BLOCK].iter().any(|b| block == format!("{MOD}:{b}"));
+    if !ours {
+        return None;
+    }
+    let upper = level.block_property(&*host, pos, "half").as_deref() == Some("upper");
+    Some(if upper { crate::util::below(pos) } else { pos })
 }
 
 #[cfg(test)]

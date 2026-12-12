@@ -101,9 +101,12 @@ pub fn fill_data(data: &mut Vec<i32>, x: &Extras<'_>) {
     data[9] = util::lo(net.compute10);
     data[10] = util::hi(net.compute10);
     data[11] = r.running_cpus.min(63) * 64 + r.cpus.min(63);
+    data[12] = util::lo(x.stored_kb);
+    data[13] = util::hi(x.stored_kb);
     data[14] = util::lo(r.storage_kb);
     data[15] = util::hi(r.storage_kb);
-    data[16] = -1;
+    data[16] = x.job_permille;
+    data[17] = net.jobs_running.min(32767) as i32;
     data[18] = net.job_slots.max(if x.outcome.is_some() { 0 } else { 1 }) as i32;
     data[19] = net.machines as i32;
     let mut ups_count = 0;
@@ -1375,6 +1378,8 @@ mod tests {
             unit_role: 0,
             ups_in: 0,
             view: 16 + 3,
+            stored_kb: 0,
+            job_permille: -1,
         };
         let mut data = Vec::new();
         fill_data(&mut data, &x);

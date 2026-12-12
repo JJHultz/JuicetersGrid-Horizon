@@ -901,6 +901,10 @@ pub struct Extras<'a> {
     pub unit_role: i32,
     pub ups_in: i64,
     pub view: i32,
+    /// Research data on its drives and tapes, KB.
+    pub stored_kb: i64,
+    /// Its research job's permille, or -1.
+    pub job_permille: i32,
 }
 
 fn tick(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickEvent<'_>) {
@@ -929,6 +933,8 @@ fn tick(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickE
     let outcome = grid::take_outcome(level, pos);
     let net = grid::take_rack_outcome(level, pos).unwrap_or_default();
     let ups_in = outcome.map_or(0, |o| o.ups_in);
+    let job_permille = crate::research::tick_job(host, level, pos, nbt);
+    let (stored_kb, capacity_kb) = crate::data::totals(crate::data::rack_parts(&list).into_iter());
     receive(&mut list, ups_in);
 
     let groups = groups(&list);
@@ -982,6 +988,8 @@ fn tick(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickE
             rack_role: unit_role as u8,
             placed,
             ups_wants: ups_wants(&list),
+            stored_kb,
+            capacity_kb,
         },
     );
 
@@ -997,6 +1005,8 @@ fn tick(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickE
         unit_role,
         ups_in,
         view,
+        stored_kb,
+        job_permille,
     };
     rack_screen::fill_data(&mut event.entity.data, &extras);
 }
@@ -1113,10 +1123,10 @@ fn highlight(host: &dyn ClientHost, lower: [i32; 3], facing: &str, shown: &[i32;
 
 pub struct ModuleTooltip;
 
-const GRAY: u32 = 0xFFAAAAAA;
-const DARK_GRAY: u32 = 0xFF555555;
-const DARK_AQUA: u32 = 0xFF00AAAA;
-const DARK_GREEN: u32 = 0xFF00AA00;
+const GRAY: u32 = util::tooltip_color(0xFFAAAAAA);
+const DARK_GRAY: u32 = util::tooltip_color(0xFF555555);
+const DARK_AQUA: u32 = util::tooltip_color(0xFF00AAAA);
+const DARK_GREEN: u32 = util::tooltip_color(0xFF00AA00);
 
 /// A translation with its `%s` filled in, on the client.
 pub fn tr(host: &dyn ClientHost, key: &str, args: &[String]) -> String {

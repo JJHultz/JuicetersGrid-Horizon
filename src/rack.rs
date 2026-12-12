@@ -251,6 +251,9 @@ impl BlockEntityPart for RackPart {
         }
         saved.set_float(KEY_TEMPERATURE, temperature);
         saved.put_back(&mut event.entity.nbt);
+        let job_permille = crate::research::tick_job(host, level, pos, &mut event.entity.nbt);
+        let (stored_kb, capacity_kb) =
+            crate::data::totals(crate::data::cabinet_parts(&*host, &event.entity.items).into_iter());
 
         // Both halves show the cabinet's state: dark, running, or running hot.
         let status = if run.compute <= 0.0 {
@@ -275,6 +278,8 @@ impl BlockEntityPart for RackPart {
                 compute: run.compute,
                 jobs: if run.power > 0.0 { spec.jobs as i64 } else { 0 },
                 placed,
+                stored_kb,
+                capacity_kb,
                 ..Default::default()
             },
         );
@@ -295,13 +300,12 @@ impl BlockEntityPart for RackPart {
         data[9] = util::lo(net.compute10);
         data[10] = util::hi(net.compute10);
         data[11] = spec.running_cpus.min(63) * 64 + spec.cpus.min(63);
-        // Research data on the drives arrives with research.
-        data[12] = 0;
-        data[13] = 0;
+        data[12] = util::lo(stored_kb);
+        data[13] = util::hi(stored_kb);
         data[14] = util::lo(spec.storage_kb);
         data[15] = util::hi(spec.storage_kb);
-        data[16] = -1;
-        data[17] = 0;
+        data[16] = job_permille;
+        data[17] = net.jobs_running.min(32767) as i32;
         data[18] = net.job_slots.max(if outcome.is_some() { 0 } else { 1 }) as i32;
         data[19] = net.machines as i32;
     }

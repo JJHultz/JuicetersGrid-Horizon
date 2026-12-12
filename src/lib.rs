@@ -13,6 +13,7 @@
 
 mod blocks;
 mod content;
+mod data;
 mod grid;
 mod json;
 mod modules;
@@ -27,7 +28,7 @@ mod util;
 
 use mod_api::{
     self, BlockDropsEvent, Command, CommandArgumentValue, CommandSource, Flow, Hooks, HostSide, LevelHost, LevelTickPostEvent,
-    ClientHost, ClientTickPostEvent, CraftingRecipeChoiceEvent, ItemCraftedEvent, LoopContext, PlayerLoggedInEvent,
+    ClientHost, ClientTickPostEvent, ComponentTypesEvent, CraftingRecipeChoiceEvent, ItemCraftedEvent, LoopContext, PlayerLoggedInEvent,
     RegisterCommandsEvent, Registrar, RegistrationContext, RunModCommandEvent, ServerHost, Text, WorldLifecycleEvent,
 };
 
@@ -153,6 +154,11 @@ impl Hooks for Mod {
         }
     }
 
+    /// The Java mod's item components this port uses.
+    fn component_types(&self, _context: &RegistrationContext, event: &mut ComponentTypesEvent<'_>) {
+        event.types.push(data::STORED_KB.to_owned());
+    }
+
     fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
         research::player_joined(host, event.player);
     }
@@ -228,7 +234,15 @@ impl Hooks for Mod {
             _ => None,
         };
         let node = word("node");
-        if let Some(text) = research::run(host, &literals, node.as_deref(), player.map(|p| p.uuid())) {
+        let player_name = word("player");
+        let research_args = research::Args {
+            node: node.as_deref(),
+            player_name: player_name.as_deref(),
+            pos,
+            kb: integer("kb").map(i64::from),
+            source: player.map(|p| p.uuid()),
+        };
+        if let Some(text) = research::run(host, &literals, &research_args) {
             let _ = host.commands().feedback(text);
             return Flow::Cancel;
         }

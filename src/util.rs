@@ -135,6 +135,11 @@ pub fn fixed1(tenths: i64) -> String {
 }
 
 /// A data size from KB: 64 KB, 1.5 MB, 4 GB.
+/// A tooltip line's colour from the usual `0xAARRGGBB`: tooltip hooks take red in the low byte (`0xAABBGGRR`).
+pub const fn tooltip_color(argb: u32) -> u32 {
+    (argb & 0xFF00_FF00) | ((argb >> 16) & 0xFF) | ((argb & 0xFF) << 16)
+}
+
 pub fn data_size(kb: i64) -> String {
     let (value, unit) = data_parts(kb);
     format!("{value} {unit}")
