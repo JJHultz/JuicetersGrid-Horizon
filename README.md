@@ -47,7 +47,8 @@ horizon-launcher native-build
   - Two blocks tall, with eight part slots and the original slot and era rules.
   - CPUs run only as far as the RAM reaches; the PSU caps the power draw.
   - Heat, with throttling from 70 °C to 100 °C, and the CRT screen.
-- **Later machines:** they can already be placed and join networks, but do nothing yet.
+- **Later machines** (Material Digitizer, Storage Terminal, Decompiler, I/O Port): they can already be placed and
+  join networks, but do nothing yet. The fabricators work since milestone 3.
 
 `/jg info <pos>` (operators) prints a block's stored energy, temperature and screen data.
 
@@ -78,9 +79,9 @@ horizon-launcher native-build
     some draw power, but their jobs arrive in later milestones.
 - **Compute units:** each case is a unit; a switched rack is one unit; a linked cluster is one unit.
   `/jg network units` lists them. Jobs themselves arrive with research.
-- **Recipes:** the rack, every module and every rackmount and modern part have their Java recipes, with no research
-  needed. Almost all of them take Microchips or Nano Chips, which only the Chip and Nano Fabricators make, and they
-  work from the next milestone. Until then, survival can't build them: use creative or `/jg kit`.
+- **Recipes:** the rack, every module and every rackmount and modern part have their Java recipes. Since milestone 3
+  they need research again, as in Java, and the Chip and Nano Fabricators make the Microchips and Nano Chips they
+  take.
 - **Commands** (operators), for testing:
   - `/jg rack fill <pos> [kit] [modern]`: kits rackmount, modern, cluster, training, blade, mainframe, cold, jbod,
     office, security.
@@ -94,12 +95,47 @@ horizon-launcher native-build
 - Server Racks and Terminal Cabinets now let light through, as in Java, so modules aren't drawn black. A rack placed
   with 0.1.0 relights itself on its first tick.
 
+## Milestone 3: Research and fabrication
+
+- **Research data** lives on drives and tapes, in Terminal Cabinets and in Server Rack modules. A drive's tooltip
+  shows "Data: X / Y". A network writes to its parent rack first, drives before tapes.
+- **Packet Sniffer and Deep Packet Inspector:** hold use on a mob, a block or the sky to sniff research data into
+  the buffer, with data bits flying into your hand.
+  - The first scan of a thing gives 4, 8 or 16 KB, the next four 1 KB each, then nothing (per player, as in Java).
+  - Packet Sniffer: 64 KB buffer, 1 s per scan, range 8. Deep Packet Inspector: 256 KB, 0.5 s, range 16.
+  - Use it on a Terminal Cabinet or Server Rack to upload the buffer into that network's drives and tapes.
+- **Research screen:** the Research button on a Terminal Cabinet or Server Rack opens the tree, as in Java.
+  - Drag or scroll to pan, and click a node for its description, what it unlocks, its cost and the network's data
+    and compute. Hover a node for its name.
+  - **Train** takes the data and starts the job; **Cancel** (only the player who started it) gives the data back.
+  - The status line says what's missing: earlier research, data, compute, or a network busy training.
+  - One job per network. It runs on the compute unit where it runs fastest, and its owner hears when it's done.
+    A job that finishes while its owner is offline waits for them.
+  - The screen closes when you walk more than 8 blocks from the rack. Tabs appear once there's more than one tree
+    (milestone 4).
+- **Locked recipes:** the Java mod's 51 research nodes lock 64 recipes. A locked recipe shows a Locked Recipe
+  ("Needs research: ...") that gives the ingredients back when taken.
+- **Chip and Nano Fabricators,** with the Java numbers:
+  - Three inputs, one output, and the four recipes: Silicon to 4 Silicon Wafers, a wafer, 2 Copper Wire and a Gold
+    Nugget to 2 Microchips; and on the Nano Fabricator also Crystal Wafers and Nano Chips.
+  - With a recipe loaded, room for the result and full power (24 FE/t, or 64 for the Nano), a fabricator queues a
+    machine job on its network and builds the batch from the compute it gets.
+  - The CRT shows the state (Running, Job Queued, No Power, No Compute, Output Full), progress, ETA, cost and the
+    compute share. The block lights while it works.
+  - Hoppers fill the inputs from the top and sides, each different input in its own slot, and take the output
+    from the bottom.
+- **Commands** (operators), for testing:
+  - `/jg research list [player]`, `/jg research grant|revoke <player> <node>`.
+  - `/jg research finish|cancel <pos>` and `/jg research train <pos> <node>` (a rack's job).
+  - `/jg data add <pos> <kb>`, `/jg scans reset [player]`, `/jg sniffer fill <kb>`.
+- **Not in this milestone:** the Job Pager, and the SIM Card's, Wiretap's, Honeypot's and Print Server's jobs.
+
 ## Roadmap
 
 The port no longer follows the Java mod step by step. It builds toward a digital powersuit and the JuicetersGrid
 dimension:
 
-1. **Research and fabrication:** the Packet Sniffer, the research screen with a tab per tree, the Java mod's
+1. **Research and fabrication** (done, milestone 3): the Packet Sniffer, the research screen, the Java mod's
    research nodes and working Chip and Nano Fabricators, so survival can build racks.
 2. **Gear:** fabricator-made tools and weapons with their own research trees, from a durability tier to powered,
    upgradeable gear.
@@ -120,7 +156,7 @@ Then:
 
 - `cargo horizon-mod build` checks the content, fetches the pinned SDK into `.horizon/sdk/`, and packs
   `target/horizon-mod/juicetersgrid.hmod`.
-- `cargo test --lib` tests the network, cabinet, Server Rack and heat maths without the game. Use the launcher's cargo, from
+- `cargo test --lib` tests the network, jobs, cabinet, Server Rack, heat and recipe maths without the game. Use the launcher's cargo, from
   `%APPDATA%\horizon-launcher\rust\<version>\bin`.
 - To play a build, put the `.hmod` in your game folder's `horizon-native-mods\`, add `mod.juicetersgrid:true` to
   `horizon-mods.txt`, and run `horizon-launcher native-build`.
@@ -143,6 +179,11 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
   - `server_rack.rs`: the Server Rack: modules, power, heat, the UPS, installing, drawing, item tooltips.
   - `rack_screen.rs`: the rack's screens (rack, module, panel) and their buttons.
   - `rack_commands.rs`: `/jg rack`, `/jg network` and `/jg kit`.
+  - `data.rs`: research data on drives and tapes.
+  - `research.rs`, `research_tree.rs`: research, the locked recipes, jobs and `/jg research`; the generated tree.
+  - `research_screen.rs`: the research screen and its payloads.
+  - `sniffer.rs`: the Packet Sniffer and Deep Packet Inspector.
+  - `fabricator.rs`: the Chip and Nano Fabricators.
   - `blocks.rs`: placement, the two-tall racks, tooltips and slot rules.
   - `lib.rs`: registration and hooks.
 
@@ -163,3 +204,16 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
 - **Light inside an occluding block is 0,** so what a block entity draws there is black. `"occludes": false` goes in
   the block's `properties`. A world keeps the old stored light until something relights it
   (`level.check_light`).
+- **Tooltip line colours are `0xAABBGGRR`** (red in the low byte), not ARGB. `util::tooltip_color` converts.
+- **Block use hooks run on the server only.** The client goes on to use a held usable item (a bow-like hold) after
+  a click that opened a menu. So the sniffer claims rack clicks in its item `use_on` (both sides), and the server
+  tracks open menus with `player_container_open` and `player_container_close`.
+- **`PlayerRef::container_menu` returns None for the acting player** inside item-use hooks.
+- **Locking a recipe:** `prepare_item_craft` results can't be taken, `crafting_changed` can't run in the player's own
+  turn, and `container_menu` refuses crafting tables. So each researched recipe has a twin "research lock" recipe,
+  and `crafting_recipe_choice` picks the real one only for a player with the research.
+- **A block has one menu,** so the research screen is the mod's own screen (`mod_screen_open`). It talks to the
+  server through typed payloads (`play_to_server_typed`, `play_to_client_typed`). `mod_screen_open` returns false
+  while another screen is open, so the client closes the rack's screen first.
+- **An invalid registry key refuses the whole mod at startup** (for example `item_key("juicetersgrid:")`), and the
+  game stops with a crash report.
