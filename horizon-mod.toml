@@ -4,12 +4,13 @@
 # done in playable milestones. Milestone 1, "Foundation": every item and placeable block with its art,
 # names and recipes; power (Combustion Generator, Solar Array, Geothermal Tap, Battery Bank, Fuel Cell,
 # GE Bridge) joined by PoE Cable into rack networks; and the Terminal Cabinet with the terminal-era parts,
-# its compute, power draw and heat. The rest (Server Racks and modules, research, the machines,
-# handhelds and the City) follows in later milestones.
+# its compute, power draw and heat. Milestone 2, "Server Racks": the 10U Server Rack and its 21 modules
+# (cases, PSUs, switches, KVM, UPS, chiller), compute units and clusters. Next: research and fabrication,
+# gear, digital storage, the JuicetersGrid dimension and the digital suit.
 id = "juicetersgrid"
 name = "JuicetersGrid"
-version = "0.1.0"
-description = "A datacenter tech mod: power, PoE Cable networks and the Terminal Cabinet (milestone 1 of the Horizon port)."
+version = "0.2.0"
+description = "A datacenter tech mod: power, PoE Cable networks, Terminal Cabinets and Server Racks (milestone 2 of the Horizon port)."
 authors = ["Jace"]
 api = "0.2"
 # Blocks, items and block entities are registered, so the server and every player need the mod.

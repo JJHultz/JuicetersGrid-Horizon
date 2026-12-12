@@ -79,8 +79,8 @@ horizon-launcher native-build
 - **Compute units:** each case is a unit; a switched rack is one unit; a linked cluster is one unit.
   `/jg network units` lists them. Jobs themselves arrive with research.
 - **Recipes:** the rack, every module and every rackmount and modern part have their Java recipes, with no research
-  needed. Almost all of them take Microchips or Nano Chips, which only the Chip Fabricator makes, and it works from
-  the machines milestone. Until then, survival can't build them: use creative or `/jg kit`.
+  needed. Almost all of them take Microchips or Nano Chips, which only the Chip and Nano Fabricators make, and they
+  work from the next milestone. Until then, survival can't build them: use creative or `/jg kit`.
 - **Commands** (operators), for testing:
   - `/jg rack fill <pos> [kit] [modern]`: kits rackmount, modern, cluster, training, blade, mainframe, cold, jbod,
     office, security.
@@ -94,8 +94,19 @@ horizon-launcher native-build
 - Server Racks and Terminal Cabinets now let light through, as in Java, so modules aren't drawn black. A rack placed
   with 0.1.0 relights itself on its first tick.
 
-Next milestones: research (the research tree, Packet Sniffers and research-locked recipes), then machines, then
-handhelds, then the City.
+## Roadmap
+
+The port no longer follows the Java mod step by step. It builds toward a digital powersuit and the JuicetersGrid
+dimension:
+
+1. **Research and fabrication:** the Packet Sniffer, the research screen with a tab per tree, the Java mod's
+   research nodes and working Chip and Nano Fabricators, so survival can build racks.
+2. **Gear:** fabricator-made tools and weapons with their own research trees, from a durability tier to powered,
+   upgradeable gear.
+3. **Save As:** digital storage (the Material Digitizer, Storage Terminal and Decompiler).
+4. **Logging In:** the JuicetersGrid dimension and your network's City, with more racks and compute.
+5. **Wearable Tech:** a modular digital suit, compiled in JuicetersGrid and materialized onto you in the Overworld
+   as a powersuit.
 
 ## Building from source
 
