@@ -1,0 +1,21 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "cell_division",
+  "category": "misc",
+  "pattern": [
+    "INI",
+    "BFB",
+    "ICI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "N": "juicetersgrid:nano_chip",
+    "B": "minecraft:blaze_rod",
+    "F": "juicetersgrid:combustion_generator",
+    "C": "minecraft:copper_block"
+  },
+  "result": {
+    "id": "juicetersgrid:fuel_cell",
+    "count": 1
+  }
+}

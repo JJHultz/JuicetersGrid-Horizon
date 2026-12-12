@@ -1,0 +1,21 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "hot_spring",
+  "category": "misc",
+  "pattern": [
+    "IMI",
+    "CBC",
+    "IOI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "M": "juicetersgrid:microchip",
+    "C": "minecraft:copper_block",
+    "B": "minecraft:bucket",
+    "O": "minecraft:obsidian"
+  },
+  "result": {
+    "id": "juicetersgrid:geothermal_tap",
+    "count": 1
+  }
+}

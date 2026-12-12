@@ -1,5 +1,6 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "juicetersgrid:researched_shaped",
+  "research": "fake_it",
   "category": "misc",
   "pattern": [
     "WMW",

@@ -521,5 +521,7 @@
   "juicetersgrid.tablet.open_hint": "Panels open from here; cases and PSUs need your hands on them",
   "juicetersgrid.tablet.tags": "* parent · RTR Router · SW Switch · KVM · MGD Managed PSU · CLU linked",
   "itemGroup.juicetersgrid.main": "JuicetersGrid",
-  "juicetersgrid.milestone.later": "Arrives in a later milestone of the Horizon port."
+  "juicetersgrid.milestone.later": "Arrives in a later milestone of the Horizon port.",
+  "juicetersgrid.research.recipe_locked": "Needs research: %s",
+  "item.juicetersgrid.locked_recipe": "Locked Recipe"
 }

@@ -1,5 +1,6 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "juicetersgrid:researched_shaped",
+  "research": "express_delivery",
   "category": "misc",
   "pattern": [
     "ANA",

@@ -1,5 +1,6 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "juicetersgrid:researched_shaped",
+  "research": "error_correction",
   "category": "misc",
   "pattern": [
     "DED",

@@ -1,0 +1,21 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "refactor",
+  "category": "misc",
+  "pattern": [
+    "IBI",
+    "MWM",
+    "IHI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "B": "minecraft:blast_furnace",
+    "M": "juicetersgrid:microchip",
+    "W": "juicetersgrid:copper_wire",
+    "H": "minecraft:hopper"
+  },
+  "result": {
+    "id": "juicetersgrid:decompiler",
+    "count": 1
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "solar_flair",
+  "category": "misc",
+  "pattern": [
+    "GGG",
+    "WMW",
+    "IRI"
+  ],
+  "key": {
+    "G": "minecraft:glass",
+    "W": "juicetersgrid:silicon_wafer",
+    "M": "juicetersgrid:microchip",
+    "I": "minecraft:iron_ingot",
+    "R": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:solar_array",
+    "count": 2
+  }
+}

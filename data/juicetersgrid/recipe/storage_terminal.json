@@ -1,0 +1,21 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "save_as",
+  "category": "misc",
+  "pattern": [
+    "IGI",
+    "MCM",
+    "IWI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:glass_pane",
+    "M": "juicetersgrid:microchip",
+    "C": "minecraft:chest",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:storage_terminal",
+    "count": 1
+  }
+}

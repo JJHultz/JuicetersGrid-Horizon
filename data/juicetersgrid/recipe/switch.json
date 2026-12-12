@@ -1,5 +1,6 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "juicetersgrid:researched_shaped",
+  "research": "flip_the_switch",
   "category": "misc",
   "pattern": [
     "WWW",

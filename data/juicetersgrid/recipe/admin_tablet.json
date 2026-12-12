@@ -1,0 +1,20 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "take_two_tablets",
+  "category": "misc",
+  "pattern": [
+    "IPI",
+    "PKP",
+    "IMI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "P": "minecraft:glass_pane",
+    "K": "juicetersgrid:kvm_drawer",
+    "M": "juicetersgrid:microchip"
+  },
+  "result": {
+    "id": "juicetersgrid:admin_tablet",
+    "count": 1
+  }
+}

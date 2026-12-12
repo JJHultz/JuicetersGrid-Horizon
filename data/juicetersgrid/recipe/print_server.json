@@ -1,5 +1,6 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "juicetersgrid:researched_shaped",
+  "research": "hot_off_the_press",
   "category": "misc",
   "pattern": [
     "IPI",

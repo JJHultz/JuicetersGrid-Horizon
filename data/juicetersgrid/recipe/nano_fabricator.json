@@ -1,0 +1,22 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "state_of_the_art",
+  "category": "misc",
+  "pattern": [
+    "AGA",
+    "MFM",
+    "IWI"
+  ],
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "G": "minecraft:glass",
+    "M": "juicetersgrid:microchip",
+    "F": "juicetersgrid:chip_fabricator",
+    "I": "minecraft:iron_ingot",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:nano_fabricator",
+    "count": 1
+  }
+}

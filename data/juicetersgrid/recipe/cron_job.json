@@ -1,0 +1,20 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "cron_job",
+  "category": "misc",
+  "pattern": [
+    "RGR",
+    "MCM",
+    "RGR"
+  ],
+  "key": {
+    "R": "minecraft:redstone",
+    "G": "minecraft:gold_ingot",
+    "M": "juicetersgrid:microchip",
+    "C": "minecraft:clock"
+  },
+  "result": {
+    "id": "juicetersgrid:cron_job",
+    "count": 1
+  }
+}

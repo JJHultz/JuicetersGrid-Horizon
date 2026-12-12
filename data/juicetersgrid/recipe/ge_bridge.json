@@ -1,0 +1,26 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "goudatry"
+    }
+  ],
+  "type": "juicetersgrid:researched_shaped",
+  "research": "interconnect",
+  "category": "misc",
+  "pattern": [
+    "IMI",
+    "WGW",
+    "IMI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "M": "juicetersgrid:microchip",
+    "W": "juicetersgrid:copper_wire",
+    "G": "minecraft:gold_block"
+  },
+  "result": {
+    "id": "juicetersgrid:ge_bridge",
+    "count": 1
+  }
+}

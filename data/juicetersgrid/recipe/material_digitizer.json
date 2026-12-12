@@ -1,0 +1,21 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "save_as",
+  "category": "misc",
+  "pattern": [
+    "GGG",
+    "MHM",
+    "IWI"
+  ],
+  "key": {
+    "G": "minecraft:glass",
+    "M": "juicetersgrid:microchip",
+    "H": "minecraft:hopper",
+    "I": "minecraft:iron_ingot",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:material_digitizer",
+    "count": 1
+  }
+}

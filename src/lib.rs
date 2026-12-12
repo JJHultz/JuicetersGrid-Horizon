@@ -14,18 +14,21 @@
 mod blocks;
 mod content;
 mod grid;
+mod json;
 mod modules;
 mod power;
 mod rack;
 mod rack_commands;
 mod rack_screen;
+mod research;
+mod research_tree;
 mod server_rack;
 mod util;
 
 use mod_api::{
     self, BlockDropsEvent, Command, CommandArgumentValue, CommandSource, Flow, Hooks, HostSide, LevelHost, LevelTickPostEvent,
-    RegisterCommandsEvent, Registrar, RegistrationContext, RunModCommandEvent, ServerHost, Text,
-    WorldLifecycleEvent,
+    ClientHost, ClientTickPostEvent, CraftingRecipeChoiceEvent, ItemCraftedEvent, LoopContext, PlayerLoggedInEvent,
+    RegisterCommandsEvent, Registrar, RegistrationContext, RunModCommandEvent, ServerHost, Text, WorldLifecycleEvent,
 };
 
 use crate::power::{PowerKind, PowerPart};
@@ -111,6 +114,13 @@ impl Hooks for Mod {
             registrar.item_part(item, blocks::PartTooltip);
             part_items.push(item);
         }
+        // Research-locked recipes: a crafting kind that matches them, knowing every item they name.
+        let items = research_tree::RECIPE_ITEMS.iter().map(|id| ((*id).to_owned(), registrar.item_key(id))).collect();
+        registrar.register_crafting_recipe_serializer("researched_shaped", research::ResearchedShaped { items });
+        let placeholder = registrar.item_key(&id("locked_recipe"));
+        registrar.register_crafting_recipe_serializer("research_lock", research::ResearchLock { placeholder });
+        registrar.item_part(placeholder, research::LockedRecipeItem);
+
         server_rack::set_keys(server_rack::Keys {
             parts: part_items,
             modules: module_items,
@@ -128,7 +138,27 @@ impl Hooks for Mod {
             return;
         }
         power::learn_fuels(&*host);
+        research::tick(host);
         grid::solve(host, event.level);
+    }
+
+    /// A grid holding a research-locked recipe: the recipe for a player who has the research, else the lock.
+    fn crafting_recipe_choice(&self, context: &dyn LoopContext, event: &mut CraftingRecipeChoiceEvent<'_>) {
+        research::choose(context.side(), event);
+    }
+
+    fn item_crafted(&self, host: &mut dyn ServerHost, event: &mut ItemCraftedEvent<'_>) {
+        if event.recipe == research::LOCK_RECIPE {
+            research::took_locked(host, event.player, event.inputs);
+        }
+    }
+
+    fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
+        research::player_joined(host, event.player);
+    }
+
+    fn client_tick_post(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPostEvent) {
+        research::client_tick(host);
     }
 
     /// A two-tall rack drops once, from its lower half: its upper half drops nothing (the loot tables can't
@@ -148,11 +178,13 @@ impl Hooks for Mod {
     fn world_lifecycle(&self, _host: &mut dyn ServerHost, _event: &mut WorldLifecycleEvent<'_>) {
         grid::clear();
         power::forget_fuels();
+        research::forget_all();
     }
 
     fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
         event.commands.push(Command::op("jg info <pos:block_pos>", 2));
         event.commands.extend(rack_commands::usages());
+        event.commands.extend(research::usages());
     }
 
     fn run_mod_command(&self, host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flow {
@@ -195,6 +227,11 @@ impl Hooks for Mod {
             CommandSource::Player { player, .. } => Some(*player),
             _ => None,
         };
+        let node = word("node");
+        if let Some(text) = research::run(host, &literals, node.as_deref(), player.map(|p| p.uuid())) {
+            let _ = host.commands().feedback(text);
+            return Flow::Cancel;
+        }
         let Some(text) = rack_commands::run(host, &literals, &args, player) else {
             return Flow::Continue;
         };

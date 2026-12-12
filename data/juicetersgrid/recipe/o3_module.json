@@ -1,0 +1,20 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "premature_optimization",
+  "category": "misc",
+  "pattern": [
+    "NRN",
+    "GCG",
+    "NRN"
+  ],
+  "key": {
+    "N": "juicetersgrid:nano_chip",
+    "R": "minecraft:redstone",
+    "G": "minecraft:gold_ingot",
+    "C": "minecraft:comparator"
+  },
+  "result": {
+    "id": "juicetersgrid:o3_module",
+    "count": 1
+  }
+}

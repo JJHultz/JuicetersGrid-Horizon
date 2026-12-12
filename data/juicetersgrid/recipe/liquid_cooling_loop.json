@@ -1,5 +1,6 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "juicetersgrid:researched_shaped",
+  "research": "liquid_assets",
   "category": "misc",
   "pattern": [
     "CBC",

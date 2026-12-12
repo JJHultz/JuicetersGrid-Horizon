@@ -1,5 +1,6 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "juicetersgrid:researched_shaped",
+  "research": "out_of_office",
   "category": "misc",
   "pattern": [
     "R R",

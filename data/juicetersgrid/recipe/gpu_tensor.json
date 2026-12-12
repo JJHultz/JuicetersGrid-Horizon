@@ -1,5 +1,6 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "juicetersgrid:researched_shaped",
+  "research": "tense_situation",
   "category": "misc",
   "pattern": [
     "NLN",

@@ -1,4 +1,4 @@
-﻿"""Generates JuicetersGrid's Horizon content from the NeoForge mod's resources.
+"""Generates JuicetersGrid's Horizon content from the NeoForge mod's resources.
 
 Run from the project root:  python tools/gen_content.py [path to the NeoForge project]
 
@@ -133,18 +133,17 @@ SINGLES = """packet_sniffer deep_packet_inspector cron_job o3_module pocket_term
 clear_case firewall jbod mainframe managed_psu pizza_box rack_psu router tape_library training_rig ups""".split()
 RACK_MODULE_STACK_16 = """blanking_panel switch managed_switch kvm_drawer rack_chiller sim_card print_server wiretap
 honeypot""".split()
-NOT_IN_TAB = {"scan_booth", "data_lift"}
+# Items of this port alone, with their art in tools/port_assets: the Locked Recipe a crafting grid shows a
+# player who hasn't done a recipe's research.
+PORT_ITEMS = {"locked_recipe"}
+PORT_ART = os.path.join(ROOT, "tools", "port_assets")
+NOT_IN_TAB = {"scan_booth", "data_lift"} | PORT_ITEMS
 
-# Recipes this milestone ships: the plain ones, and the late-terminal upgrades without their research gate.
-PLAIN_RECIPES = """bench_psu combustion_generator copper_wire core_memory cpu_8bit desk_fan logic_chip packet_sniffer
-poe_cable tape_drive terminal_cabinet silicon silicon_blend silicon_from_blasting""".split()
-UNGATED_RECIPES = ["cpu_16bit", "reel_to_reel", "box_fan", "linear_psu",
-                   # Milestone 2: the Server Rack, its modules and their parts (research gates them in milestone 3).
-                   "server_rack", *MODULES,
-                   "cpu_32bit", "ddr_dimm", "hard_drive", "server_psu", "fan_tray", "cpu_dual_core", "raid_array",
-                   "ecc_dimm", "heat_pipe_cooler", "gpu_pixel_pusher", "gpu_shader", "cpu_multicore", "hbm_stack",
-                   "nvme_drive", "titanium_psu", "liquid_cooling_loop", "cpu_chiplet", "gpu_tensor", "dlt_tape",
-                   "lto_cartridge", "yagi_antenna", "phased_array"]
+# Every recipe of the Java mod ships: the plain ones as they are, and the research-locked ones
+# (`juicetersgrid:researched_shaped`, matched by the mod's own crafting kind, src/research.rs). Nodes whose
+# content arrives in a later milestone of the port show as previews, and their recipes wait.
+PORT_PREVIEWS = {"logging_in": "Logging In", "playing_with_fire": "Logging In", "elevator_pitch": "Logging In"}
+WAITING_RECIPES = {"scan_booth", "data_lift", "firewall"}
 
 # Creative tab order: what works now first.
 TAB_FIRST = ["terminal_cabinet", "poe_cable", "combustion_generator", "solar_array", "geothermal_tap",
@@ -187,6 +186,12 @@ def copy_assets():
     for sub in ("models", "items", "textures"):
         reset(os.path.join(OUT_ASSETS, sub))
         shutil.copytree(os.path.join(SRC_ASSETS, sub), os.path.join(OUT_ASSETS, sub))
+    shutil.copytree(os.path.join(PORT_ART, "textures"), os.path.join(OUT_ASSETS, "textures"), dirs_exist_ok=True)
+    for name in PORT_ITEMS:
+        write_json(os.path.join(OUT_ASSETS, "models", "item", name + ".json"),
+                   {"parent": "minecraft:item/generated", "textures": {"layer0": f"{MOD}:item/{name}"}})
+        write_json(os.path.join(OUT_ASSETS, "items", name + ".json"),
+                   {"model": {"type": "minecraft:model", "model": f"{MOD}:item/{name}"}})
     # Block states only for the blocks this milestone registers (the City's come with the City).
     reset(os.path.join(OUT_ASSETS, "blockstates"))
     for block in BLOCKS:
@@ -203,13 +208,16 @@ def copy_assets():
         f"{MOD}.milestone.later": "Arrives in a later milestone of the Horizon port.",
         # No in-hand module editor in this port: parts go in once the module is racked.
         f"{MOD}.module.use": "Use on a Server Rack's front to slide it in, then open it there to fit its parts.",
+        # Research-locked recipes in a crafting grid, for a player without the research.
+        f"{MOD}.research.recipe_locked": "Needs research: %s",
+        f"item.{MOD}.locked_recipe": "Locked Recipe",
     })
     write_json(os.path.join(OUT_ASSETS, "lang", "en_us.json"), lang)
 
 
 def all_items():
     src = os.path.join(SRC_ASSETS, "items")
-    names = {n[:-5] for n in os.listdir(src) if n.endswith(".json")}
+    names = {n[:-5] for n in os.listdir(src) if n.endswith(".json")} | PORT_ITEMS
     # Block items of blocks this milestone doesn't register yet are left out.
     unregistered = {"scan_booth", "data_lift"}
     return {n for n in names if n not in unregistered}
@@ -224,7 +232,7 @@ def item_files():
         item = {"template": "minecraft:paper"}
         if name in PARTS or name in RACK_MODULE_STACK_16:
             item["max_stack_size"] = 16
-        elif name in SINGLES:
+        elif name in SINGLES or name in PORT_ITEMS:
             item["max_stack_size"] = 1
         write_json(os.path.join(out, name + ".json"), item)
 
@@ -266,13 +274,19 @@ def plain_loot(table):
 def recipes_loot_tags():
     out = os.path.join(OUT_DATA, "recipe")
     reset(out)
-    for name in PLAIN_RECIPES:
-        write_json(os.path.join(out, name + ".json"), read_json(os.path.join(SRC_DATA, "recipe", name + ".json")))
-    for name in UNGATED_RECIPES:
-        recipe = read_json(os.path.join(SRC_DATA, "recipe", name + ".json"))
-        recipe["type"] = "minecraft:crafting_shaped"
-        recipe.pop("research", None)
-        write_json(os.path.join(out, name + ".json"), recipe)
+    researched = []
+    for file in sorted(os.listdir(os.path.join(SRC_DATA, "recipe"))):
+        recipe = read_json(os.path.join(SRC_DATA, "recipe", file))
+        if file[:-5] in WAITING_RECIPES:
+            continue
+        write_json(os.path.join(out, file), recipe)
+        if recipe["type"] == f"{MOD}:researched_shaped":
+            for value in recipe["key"].values():
+                assert isinstance(value, str) and not value.startswith("#"), (file, value)
+            researched.append(recipe)
+    research_tree(researched)
+    # The one recipe that stands in for every researched recipe a player hasn't researched (src/research.rs).
+    write_json(os.path.join(out, "research_lock.json"), {"type": f"{MOD}:research_lock"})
 
     out = os.path.join(OUT_DATA, "loot_table", "blocks")
     reset(os.path.join(OUT_DATA, "loot_table"))
@@ -290,6 +304,74 @@ def recipes_loot_tags():
     pickaxe = [f"{MOD}:{b}" for b in BLOCKS if BLOCKS[b].get("properties", {}).get("requires_tool")]
     write_json(os.path.join(ROOT, "data", "minecraft", "tags", "block", "mineable", "pickaxe.json"),
                {"values": pickaxe})
+
+
+def java_items():
+    """JGItems constant name -> item id (the constants are the ids in capitals)."""
+    known = set(all_items())
+    later = {"scan_booth", "data_lift"}
+    return lambda const: (const.lower() if const.lower() in known else "" if const.lower() in later
+                          else sys.exit(f"Unknown JGItems.{const}"))
+
+
+def research_tree(researched):
+    """src/research_tree.rs: ResearchTree.NODES, and the item ids the research-locked recipes use."""
+    import re
+    source = open(os.path.join(JAVA, "src", "main", "java", "com", "jace", MOD, "research", "ResearchTree.java"),
+                  encoding="utf-8").read()
+    body = source[source.index("NODES = List.of(") + len("NODES = List.of("):source.index("private static ResearchNode node(")]
+    body = re.sub(r"//[^\n]*", "", body)
+    item = java_items()
+    nodes = []
+    for m in re.finditer(r'(node|preview)\(\s*"(\w+)",\s*(\d+),\s*(\d+),\s*(\d+),(.*?)\)\s*(?=,\s*(?:node|preview)\(|\s*\);)',
+                         body, re.S):
+        kind, nid, index, col, row, rest = m.groups()
+        rest = " ".join(rest.split())
+        if kind == "node":
+            a = re.fullmatch(r"([\d_]+), ([\d_]+), List\.of\(([^)]*)\), JGItems\.(\w+), List\.of\(([^)]*)\)", rest)
+            assert a, (nid, rest)
+            data_kb, cycles, req, icon, unlocks = a.groups()
+            arrives = ""
+        else:
+            a = re.fullmatch(r'List\.of\(([^)]*)\), JGItems\.(\w+), "([^"]*)"', rest)
+            assert a, (nid, rest)
+            req, icon, arrives = a.groups()
+            data_kb, cycles, unlocks = "0", "0", ""
+        assert int(index) == len(nodes), nid
+        if nid in PORT_PREVIEWS:
+            data_kb, cycles, unlocks, arrives = "0", "0", "", PORT_PREVIEWS[nid]
+        reqs = [r.strip().strip('"') for r in req.split(",") if r.strip()]
+        reqs = ["hello_world" if r == "ROOT" else r for r in reqs]
+        nodes.append({"id": nid, "col": int(col), "row": int(row), "data_kb": int(data_kb.replace("_", "")),
+                      "cycles": int(cycles.replace("_", "")), "requires": reqs, "icon": item(icon),
+                      "unlocks": [item(u.strip().removeprefix("JGItems.")) for u in unlocks.split(",") if u.strip()],
+                      "arrives": arrives})
+    assert len(nodes) == source.count('node("') + source.count('preview("'), "a node was missed"
+    ids = {n["id"] for n in nodes}
+    for n in nodes:
+        assert all(r in ids for r in n["requires"]), n["id"]
+    for r in researched:
+        assert r["research"] in ids, r["research"]
+    recipe_items = sorted({v for r in researched for v in r["key"].values()} | {r["result"]["id"] for r in researched})
+    q = lambda xs: "&[" + ", ".join(f'"{x}"' for x in xs) + "]"
+    lines = ["//! Generated by tools/gen_content.py from the NeoForge mod's ResearchTree.java: don't edit.",
+             "",
+             "use crate::research::Node;",
+             "",
+             "/// `ResearchTree.NODES`, in the order of their saved indices.",
+             "pub const NODES: &[Node] = &["]
+    for n in nodes:
+        lines.append(f'    Node {{ id: "{n["id"]}", tree: 0, col: {n["col"]}, row: {n["row"]}, data_kb: {n["data_kb"]}, '
+                     f'cycles: {n["cycles"]}, requires: {q(n["requires"])}, icon: "{n["icon"]}", '
+                     f'unlocks: {q(n["unlocks"])}, arrives: "{n["arrives"]}" }},')
+    lines += ["];", "",
+              "/// Every item the research-locked recipes name, so their crafting kind can match them.",
+              "pub const RECIPE_ITEMS: &[&str] = &["]
+    lines += [f'    "{i}",' for i in recipe_items]
+    lines += ["];", ""]
+    with open(os.path.join(ROOT, "src", "research_tree.rs"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines))
+    print(f"Wrote {len(nodes)} research nodes and {len(researched)} research-locked recipes")
 
 
 def main():

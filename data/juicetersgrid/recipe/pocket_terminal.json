@@ -1,0 +1,21 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "out_of_office",
+  "category": "misc",
+  "pattern": [
+    " R ",
+    "GTG",
+    "IMI"
+  ],
+  "key": {
+    "R": "minecraft:lightning_rod",
+    "G": "minecraft:glass_pane",
+    "T": "juicetersgrid:storage_terminal",
+    "I": "minecraft:iron_ingot",
+    "M": "juicetersgrid:microchip"
+  },
+  "result": {
+    "id": "juicetersgrid:pocket_terminal",
+    "count": 1
+  }
+}

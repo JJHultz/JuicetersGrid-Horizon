@@ -1,0 +1,21 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "deep_packet",
+  "category": "misc",
+  "pattern": [
+    "ADA",
+    "CSC",
+    "GCG"
+  ],
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "D": "minecraft:diamond",
+    "C": "juicetersgrid:logic_chip",
+    "S": "juicetersgrid:packet_sniffer",
+    "G": "minecraft:gold_ingot"
+  },
+  "result": {
+    "id": "juicetersgrid:deep_packet_inspector",
+    "count": 1
+  }
+}

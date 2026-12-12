@@ -1,5 +1,6 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "juicetersgrid:researched_shaped",
+  "research": "just_a_phase",
   "category": "misc",
   "pattern": [
     "GPG",

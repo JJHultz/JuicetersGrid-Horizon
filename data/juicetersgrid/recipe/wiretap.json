@@ -1,5 +1,6 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "juicetersgrid:researched_shaped",
+  "research": "bug_report",
   "category": "misc",
   "pattern": [
     "WNW",

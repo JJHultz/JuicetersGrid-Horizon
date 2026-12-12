@@ -1,0 +1,21 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "page_turner",
+  "category": "misc",
+  "pattern": [
+    "NRN",
+    "GMG",
+    "NCN"
+  ],
+  "key": {
+    "N": "minecraft:iron_nugget",
+    "R": "minecraft:redstone",
+    "G": "minecraft:glass_pane",
+    "M": "juicetersgrid:microchip",
+    "C": "minecraft:clock"
+  },
+  "result": {
+    "id": "juicetersgrid:job_pager",
+    "count": 1
+  }
+}

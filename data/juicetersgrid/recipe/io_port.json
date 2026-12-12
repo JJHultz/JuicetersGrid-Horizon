@@ -1,0 +1,20 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "refactor",
+  "category": "misc",
+  "pattern": [
+    "IWI",
+    "HMH",
+    "IWI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "W": "juicetersgrid:copper_wire",
+    "H": "minecraft:hopper",
+    "M": "juicetersgrid:microchip"
+  },
+  "result": {
+    "id": "juicetersgrid:io_port",
+    "count": 1
+  }
+}

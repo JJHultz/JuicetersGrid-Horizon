@@ -1,5 +1,6 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "juicetersgrid:researched_shaped",
+  "research": "mainframe_of_mind",
   "category": "misc",
   "pattern": [
     "BNB",

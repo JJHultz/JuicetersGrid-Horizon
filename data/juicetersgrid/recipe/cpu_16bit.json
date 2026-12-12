@@ -1,5 +1,6 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "juicetersgrid:researched_shaped",
+  "research": "sixteen_bits",
   "category": "misc",
   "pattern": [
     "GCG",

@@ -1,5 +1,6 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "juicetersgrid:researched_shaped",
+  "research": "be_kind_rewind",
   "category": "misc",
   "pattern": [
     "NKN",
