@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "HMH",
+    "IRI",
+    "HMH"
+  ],
+  "key": {
+    "H": "juicetersgrid:hard_drive",
+    "M": "juicetersgrid:microchip",
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "juicetersgrid:raid_array",
+    "count": 1
+  }
+}

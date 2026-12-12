@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ANA",
+    "NRN",
+    "ANA"
+  ],
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "N": "juicetersgrid:nano_chip",
+    "R": "juicetersgrid:raid_array"
+  },
+  "result": {
+    "id": "juicetersgrid:nvme_drive",
+    "count": 1
+  }
+}

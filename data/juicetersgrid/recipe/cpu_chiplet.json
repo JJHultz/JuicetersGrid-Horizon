@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NAN",
+    "CMC",
+    "NAN"
+  ],
+  "key": {
+    "N": "juicetersgrid:nano_chip",
+    "A": "minecraft:amethyst_shard",
+    "C": "juicetersgrid:crystal_wafer",
+    "M": "juicetersgrid:cpu_multicore"
+  },
+  "result": {
+    "id": "juicetersgrid:cpu_chiplet",
+    "count": 1
+  }
+}

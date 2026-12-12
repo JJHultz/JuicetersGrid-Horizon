@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "WMW",
+    "GDG",
+    "III"
+  ],
+  "key": {
+    "W": "juicetersgrid:copper_wire",
+    "M": "juicetersgrid:microchip",
+    "G": "minecraft:gold_nugget",
+    "D": "juicetersgrid:hard_drive",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "juicetersgrid:sim_card",
+    "count": 1
+  }
+}

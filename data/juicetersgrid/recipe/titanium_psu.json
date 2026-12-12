@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "INI",
+    "ISI",
+    "IRI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "N": "juicetersgrid:nano_chip",
+    "S": "juicetersgrid:server_psu",
+    "R": "minecraft:redstone_block"
+  },
+  "result": {
+    "id": "juicetersgrid:titanium_psu",
+    "count": 1
+  }
+}

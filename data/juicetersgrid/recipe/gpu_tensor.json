@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NLN",
+    "ASA",
+    "GHG"
+  ],
+  "key": {
+    "N": "juicetersgrid:nano_chip",
+    "L": "juicetersgrid:liquid_cooling_loop",
+    "A": "minecraft:amethyst_shard",
+    "S": "juicetersgrid:gpu_shader",
+    "G": "minecraft:gold_ingot",
+    "H": "juicetersgrid:hbm_stack"
+  },
+  "result": {
+    "id": "juicetersgrid:gpu_tensor",
+    "count": 1
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "WNW",
+    "IMI",
+    "III"
+  ],
+  "key": {
+    "W": "juicetersgrid:copper_wire",
+    "N": "minecraft:note_block",
+    "I": "minecraft:iron_ingot",
+    "M": "juicetersgrid:microchip"
+  },
+  "result": {
+    "id": "juicetersgrid:wiretap",
+    "count": 1
+  }
+}

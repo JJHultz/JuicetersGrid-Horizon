@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BNB",
+    "TSC",
+    "BPB"
+  ],
+  "key": {
+    "B": "minecraft:iron_block",
+    "N": "juicetersgrid:nano_chip",
+    "T": "juicetersgrid:training_rig",
+    "S": "juicetersgrid:switch",
+    "C": "juicetersgrid:clear_case",
+    "P": "juicetersgrid:managed_psu"
+  },
+  "result": {
+    "id": "juicetersgrid:mainframe",
+    "count": 1
+  }
+}

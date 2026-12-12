@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CCC",
+    "BFB",
+    "CMC"
+  ],
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "B": "minecraft:copper_block",
+    "F": "juicetersgrid:fan_tray",
+    "M": "juicetersgrid:microchip"
+  },
+  "result": {
+    "id": "juicetersgrid:heat_pipe_cooler",
+    "count": 1
+  }
+}

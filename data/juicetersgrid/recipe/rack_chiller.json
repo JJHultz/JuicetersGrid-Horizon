@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IBI",
+    "LNL",
+    "IFI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "B": "minecraft:blue_ice",
+    "L": "juicetersgrid:liquid_cooling_loop",
+    "N": "juicetersgrid:nano_chip",
+    "F": "juicetersgrid:fan_tray"
+  },
+  "result": {
+    "id": "juicetersgrid:rack_chiller",
+    "count": 1
+  }
+}

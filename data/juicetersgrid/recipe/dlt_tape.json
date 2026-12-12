@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NKN",
+    "KMK",
+    "NKN"
+  ],
+  "key": {
+    "N": "minecraft:iron_nugget",
+    "K": "minecraft:dried_kelp",
+    "M": "juicetersgrid:microchip"
+  },
+  "result": {
+    "id": "juicetersgrid:dlt_tape",
+    "count": 2
+  }
+}

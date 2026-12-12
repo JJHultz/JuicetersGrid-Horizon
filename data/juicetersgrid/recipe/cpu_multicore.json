@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GNG",
+    "NCN",
+    "GNG"
+  ],
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "N": "juicetersgrid:nano_chip",
+    "C": "juicetersgrid:cpu_dual_core"
+  },
+  "result": {
+    "id": "juicetersgrid:cpu_multicore",
+    "count": 1
+  }
+}

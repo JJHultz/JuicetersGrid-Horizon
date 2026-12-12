@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NNN",
+    "GEG"
+  ],
+  "key": {
+    "N": "juicetersgrid:nano_chip",
+    "G": "minecraft:gold_ingot",
+    "E": "juicetersgrid:ecc_dimm"
+  },
+  "result": {
+    "id": "juicetersgrid:hbm_stack",
+    "count": 1
+  }
+}

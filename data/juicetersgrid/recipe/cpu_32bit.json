@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NMN",
+    "MCM",
+    "NMN"
+  ],
+  "key": {
+    "N": "minecraft:gold_nugget",
+    "M": "juicetersgrid:microchip",
+    "C": "juicetersgrid:cpu_16bit"
+  },
+  "result": {
+    "id": "juicetersgrid:cpu_32bit",
+    "count": 1
+  }
+}

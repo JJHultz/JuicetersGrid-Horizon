@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NSN",
+    "WCW",
+    "III"
+  ],
+  "key": {
+    "N": "juicetersgrid:nano_chip",
+    "S": "juicetersgrid:switch",
+    "W": "juicetersgrid:copper_wire",
+    "C": "minecraft:comparator",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "juicetersgrid:managed_switch",
+    "count": 1
+  }
+}

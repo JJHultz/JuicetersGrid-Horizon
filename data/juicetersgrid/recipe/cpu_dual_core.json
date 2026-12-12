@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "MGM",
+    "CRC",
+    "MGM"
+  ],
+  "key": {
+    "M": "juicetersgrid:microchip",
+    "G": "minecraft:gold_ingot",
+    "C": "juicetersgrid:cpu_32bit",
+    "R": "minecraft:redstone_block"
+  },
+  "result": {
+    "id": "juicetersgrid:cpu_dual_core",
+    "count": 1
+  }
+}

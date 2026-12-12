@@ -256,7 +256,7 @@
   "juicetersgrid.module.ups.short": "UPS",
   "juicetersgrid.module.ups.tooltip": "A battery for its rack: covers what the network can't pay",
   "juicetersgrid.module.ups_charge": "Charge: %s / %s FE",
-  "juicetersgrid.module.use": "Use in the air to fit parts. Use on a Server Rack's front to slide it in.",
+  "juicetersgrid.module.use": "Use on a Server Rack's front to slide it in, then open it there to fit its parts.",
   "juicetersgrid.module.wiretap.short": "WIRETAP",
   "juicetersgrid.module.wiretap.tooltip": "Listens to the mobs and blocks round its rack for a trickle of research data",
   "juicetersgrid.o3_module.tooltip": "Decompiler module: three ingots an ore instead of two",

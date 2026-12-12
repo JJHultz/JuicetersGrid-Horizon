@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NIN",
+    "CWC",
+    "NIN"
+  ],
+  "key": {
+    "N": "juicetersgrid:nano_chip",
+    "I": "minecraft:iron_ingot",
+    "C": "juicetersgrid:clear_case",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:blade_chassis",
+    "count": 1
+  }
+}

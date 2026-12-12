@@ -1,0 +1,48 @@
+{
+  "template": "minecraft:glass",
+  "item": false,
+  "properties": {
+    "hardness": -1.0,
+    "explosion_resistance": 3600000.0,
+    "light": 0,
+    "occludes": false
+  },
+  "state_properties": {
+    "module": {
+      "type": "enum",
+      "values": [
+        "pizza_box",
+        "clear_case",
+        "rack_psu",
+        "managed_psu",
+        "blanking_panel",
+        "switch",
+        "managed_switch",
+        "kvm_drawer",
+        "ups",
+        "rack_chiller",
+        "training_rig",
+        "sim_card",
+        "blade_chassis",
+        "mainframe",
+        "jbod",
+        "tape_library",
+        "print_server",
+        "wiretap",
+        "router",
+        "firewall",
+        "honeypot"
+      ]
+    },
+    "lit": {
+      "type": "boolean"
+    }
+  },
+  "default_state": {
+    "module": "pizza_box",
+    "lit": "false"
+  },
+  "collision_shapes": {
+    "default": []
+  }
+}

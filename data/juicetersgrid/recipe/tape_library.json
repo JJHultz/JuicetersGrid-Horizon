@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IGI",
+    "RMR",
+    "IPI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:glass_pane",
+    "R": "juicetersgrid:reel_to_reel",
+    "M": "juicetersgrid:microchip",
+    "P": "minecraft:piston"
+  },
+  "result": {
+    "id": "juicetersgrid:tape_library",
+    "count": 1
+  }
+}

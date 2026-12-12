@@ -1,4 +1,4 @@
-"""Generates JuicetersGrid's Horizon content from the NeoForge mod's resources.
+﻿"""Generates JuicetersGrid's Horizon content from the NeoForge mod's resources.
 
 Run from the project root:  python tools/gen_content.py [path to the NeoForge project]
 
@@ -44,16 +44,36 @@ def machine(hardness=3.0, resistance=6.0, lit_light=0, unlit_light=0, sounds="mi
 
 
 def tall(hardness, resistance, light):
-    """A two-block-tall rack (Terminal Cabinet, Server Rack): facing, half and status."""
+    """A two-block-tall rack (Terminal Cabinet, Server Rack): facing, half and status. It occludes nothing, so
+    light reaches what its block entity draws inside it, and pistons can't move it (`noOcclusion`,
+    `PushReaction.BLOCK`)."""
     return {
         "template": "minecraft:iron_block",
         "properties": {"hardness": hardness, "explosion_resistance": resistance, "requires_tool": True,
-                       "sounds": "minecraft:iron_block", "light": 0},
+                       "sounds": "minecraft:iron_block", "light": 0, "occludes": False,
+                       "push_reaction": "IMMOVEABLE"},
         "state_properties": {"facing": FACING,
                              "half": {"type": "enum", "values": ["lower", "upper"]},
                              "status": {"type": "enum", "values": ["off", "on", "hot"]}},
         "default_state": {"facing": "north", "half": "lower", "status": "off"},
         "state_light": {"properties": ["status"], "values": {"on": light, "hot": light, "off": 0}, "default": 0},
+    }
+
+
+# The rack modules, in the order of the Java `ModuleKind` (and of `modules::KINDS`).
+MODULES = """pizza_box clear_case rack_psu managed_psu blanking_panel switch managed_switch kvm_drawer ups rack_chiller
+training_rig sim_card blade_chassis mainframe jbod tape_library print_server wiretap router firewall honeypot""".split()
+
+
+def display(template, properties, default):
+    """A block that is never placed (no item, no loot, no collision): the Server Rack draws its states."""
+    return {
+        "template": template,
+        "item": False,
+        "properties": {"hardness": -1.0, "explosion_resistance": 3600000.0, "light": 0, "occludes": False},
+        "state_properties": properties,
+        "default_state": default,
+        "collision_shapes": {"default": []},
     }
 
 
@@ -80,8 +100,17 @@ BLOCKS = {
     },
     "ge_bridge": machine(lit_light=6),
     "fuel_cell": machine(lit_light=9, unlit_light=1),
-    # Later milestones: placeable, joined to networks by cable, not working yet.
+    # Milestone 2: working.
     "server_rack": tall(3.0, 6.0, 6),
+    # Never placed: their block states carry the models the Server Rack draws (modules, the install highlight).
+    "rack_module": display("minecraft:glass", {"module": {"type": "enum", "values": MODULES},
+                                               "lit": LIT},
+                           {"module": MODULES[0], "lit": "false"}),
+    "rack_highlight": display("minecraft:white_stained_glass",
+                              {"size": {"type": "enum", "values": [str(n) for n in range(1, 11)]},
+                               "ok": {"type": "boolean"}},
+                              {"size": "1", "ok": "true"}),
+    # Later milestones: placeable, joined to networks by cable, not working yet.
     "chip_fabricator": machine(lit_light=8),
     "material_digitizer": machine(lit_light=10, unlit_light=2),
     "storage_terminal": machine(lit_light=7),
@@ -91,35 +120,49 @@ BLOCKS = {
 }
 
 # Blocks every network block joins through (PoE Cable connects to these, as GridNode blocks did).
-NETWORK_BLOCKS = [b for b in BLOCKS if b != "poe_cable"]
+DISPLAY_BLOCKS = {"rack_module", "rack_highlight"}
+NETWORK_BLOCKS = [b for b in BLOCKS if b != "poe_cable" and b not in DISPLAY_BLOCKS]
 
 # Rack parts (16 a stack), the stack-of-one items, and what the creative tab leaves out.
 PARTS = """cpu_8bit core_memory tape_drive bench_psu desk_fan cpu_16bit reel_to_reel box_fan linear_psu cpu_32bit
 ddr_dimm hard_drive server_psu fan_tray cpu_dual_core raid_array ecc_dimm heat_pipe_cooler cpu_multicore hbm_stack
 nvme_drive titanium_psu liquid_cooling_loop gpu_pixel_pusher gpu_shader cpu_chiplet gpu_tensor dlt_tape lto_cartridge
 yagi_antenna phased_array""".split()
+# Modules with part slots, the UPS and the Firewall stack to one, the other modules to 16 (`JGItems.module`).
 SINGLES = """packet_sniffer deep_packet_inspector cron_job o3_module pocket_terminal admin_tablet job_pager blade_chassis
-clear_case firewall honeypot jbod kvm_drawer mainframe managed_psu managed_switch pizza_box print_server rack_chiller
-rack_psu router sim_card switch tape_library training_rig ups wiretap""".split()
-RACK_MODULE_STACK_16 = ["blanking_panel"]
+clear_case firewall jbod mainframe managed_psu pizza_box rack_psu router tape_library training_rig ups""".split()
+RACK_MODULE_STACK_16 = """blanking_panel switch managed_switch kvm_drawer rack_chiller sim_card print_server wiretap
+honeypot""".split()
 NOT_IN_TAB = {"scan_booth", "data_lift"}
 
 # Recipes this milestone ships: the plain ones, and the late-terminal upgrades without their research gate.
 PLAIN_RECIPES = """bench_psu combustion_generator copper_wire core_memory cpu_8bit desk_fan logic_chip packet_sniffer
 poe_cable tape_drive terminal_cabinet silicon silicon_blend silicon_from_blasting""".split()
-UNGATED_RECIPES = ["cpu_16bit", "reel_to_reel", "box_fan", "linear_psu"]
+UNGATED_RECIPES = ["cpu_16bit", "reel_to_reel", "box_fan", "linear_psu",
+                   # Milestone 2: the Server Rack, its modules and their parts (research gates them in milestone 3).
+                   "server_rack", *MODULES,
+                   "cpu_32bit", "ddr_dimm", "hard_drive", "server_psu", "fan_tray", "cpu_dual_core", "raid_array",
+                   "ecc_dimm", "heat_pipe_cooler", "gpu_pixel_pusher", "gpu_shader", "cpu_multicore", "hbm_stack",
+                   "nvme_drive", "titanium_psu", "liquid_cooling_loop", "cpu_chiplet", "gpu_tensor", "dlt_tape",
+                   "lto_cartridge", "yagi_antenna", "phased_array"]
 
 # Creative tab order: what works now first.
 TAB_FIRST = ["terminal_cabinet", "poe_cable", "combustion_generator", "solar_array", "geothermal_tap",
              "battery_bank", "fuel_cell", "ge_bridge", "cpu_8bit", "core_memory", "tape_drive", "bench_psu",
-             "desk_fan", "cpu_16bit", "reel_to_reel", "box_fan", "linear_psu", "copper_wire", "logic_chip",
-             "silicon_blend", "silicon", "silicon_wafer", "microchip", "packet_sniffer"]
+             "desk_fan", "cpu_16bit", "reel_to_reel", "box_fan", "linear_psu", "server_rack", *MODULES,
+             "cpu_32bit", "ddr_dimm", "hard_drive", "server_psu", "fan_tray", "cpu_dual_core", "raid_array",
+             "ecc_dimm", "heat_pipe_cooler", "gpu_pixel_pusher", "gpu_shader", "cpu_multicore", "hbm_stack",
+             "nvme_drive", "titanium_psu", "liquid_cooling_loop", "cpu_chiplet", "gpu_tensor", "dlt_tape",
+             "lto_cartridge", "yagi_antenna", "phased_array", "copper_wire", "logic_chip", "silicon_blend",
+             "silicon", "silicon_wafer", "microchip", "packet_sniffer"]
 
 MENUS = {
     "terminal_cabinet": {"slots": 8, "data_slots": 20},
     "combustion_generator": {"slots": 1, "data_slots": 6},
     # The readout-only power blocks: one hidden slot (a menu needs at least one), no automation faces.
     "power_block": {"slots": 1, "data_slots": 14},
+    # The Server Rack: one hidden slot; its views and module part slots are drawn from the data.
+    "server_rack": {"slots": 1, "data_slots": 242},
 }
 
 
@@ -158,6 +201,8 @@ def copy_assets():
     lang.update({
         f"{MOD}.rack.parent_button": lang.get(f"{MOD}.rack.parent_button", "Parent"),
         f"{MOD}.milestone.later": "Arrives in a later milestone of the Horizon port.",
+        # No in-hand module editor in this port: parts go in once the module is racked.
+        f"{MOD}.module.use": "Use on a Server Rack's front to slide it in, then open it there to fit its parts.",
     })
     write_json(os.path.join(OUT_ASSETS, "lang", "en_us.json"), lang)
 
@@ -197,7 +242,7 @@ def menus_and_tab():
     for name, menu in MENUS.items():
         write_json(os.path.join(out, name + ".json"), menu)
     items = [n for n in TAB_FIRST if n in all_items()]
-    items += sorted(n for n in all_items() if n not in items and n not in NOT_IN_TAB)
+    items += sorted(n for n in all_items() if n not in items and n not in NOT_IN_TAB and n not in DISPLAY_BLOCKS)
     tab = {"title": f"itemGroup.{MOD}.main", "icon": f"{MOD}:terminal_cabinet",
            "items": [f"{MOD}:{n}" for n in items]}
     reset(os.path.join(OUT_DATA, "horizon", "creative_tab"))
@@ -232,6 +277,8 @@ def recipes_loot_tags():
     out = os.path.join(OUT_DATA, "loot_table", "blocks")
     reset(os.path.join(OUT_DATA, "loot_table"))
     for name in BLOCKS:
+        if name in DISPLAY_BLOCKS:
+            continue
         write_json(os.path.join(out, name + ".json"),
                    plain_loot(read_json(os.path.join(SRC_DATA, "loot_table", "blocks", name + ".json"))))
 
@@ -253,7 +300,8 @@ def main():
     block_files()
     menus_and_tab()
     recipes_loot_tags()
-    print(f"Wrote {len(BLOCKS)} blocks and {len(all_items()) - len(BLOCKS)} items into {ROOT}")
+    items = len(all_items() - BLOCKS.keys())
+    print(f"Wrote {len(BLOCKS)} blocks and {items} items into {ROOT}")
 
 
 if __name__ == "__main__":

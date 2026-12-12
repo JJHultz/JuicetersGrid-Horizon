@@ -1,4 +1,4 @@
-//! JuicetersGrid for Horizon, milestone 1: "Foundation".
+//! JuicetersGrid for Horizon, milestones 1 ("Foundation") and 2 ("Server Racks").
 //!
 //! The blocks, items, art, names, recipes and loot are the `assets/` and `data/` beside `src/` (generated
 //! from the NeoForge mod by `tools/gen_content.py`). The code here is what those can't say:
@@ -6,18 +6,24 @@
 //! - [`power`]: the Combustion Generator, Solar Array, Geothermal Tap, Battery Bank, Fuel Cell and GE
 //!   Bridge, each a ticking block entity with a buffer, a status and a screen;
 //! - [`rack`]: the Terminal Cabinet, its eight part slots, compute, power draw, heat and throttle;
-//! - [`grid`]: rack networks joined by PoE Cable, and the power they share each tick;
+//! - [`server_rack`], [`modules`], [`rack_screen`], [`rack_commands`]: the Server Rack, its ten U of rack modules,
+//!   their screens and panels, and the `/jg rack` commands;
+//! - [`grid`]: rack networks joined by PoE Cable, the power they share each tick, compute units and switches;
 //! - [`blocks`]: facing on placement, the two-block-tall racks, part tooltips and slot rules.
 
 mod blocks;
 mod content;
 mod grid;
+mod modules;
 mod power;
 mod rack;
+mod rack_commands;
+mod rack_screen;
+mod server_rack;
 mod util;
 
 use mod_api::{
-    self, BlockDropsEvent, Command, CommandArgumentValue, Flow, Hooks, HostSide, LevelHost, LevelTickPostEvent,
+    self, BlockDropsEvent, Command, CommandArgumentValue, CommandSource, Flow, Hooks, HostSide, LevelHost, LevelTickPostEvent,
     RegisterCommandsEvent, Registrar, RegistrationContext, RunModCommandEvent, ServerHost, Text,
     WorldLifecycleEvent,
 };
@@ -69,12 +75,26 @@ impl Hooks for Mod {
         registrar.item_part(cabinet_item, blocks::TallItemPart);
         network.members.insert(cabinet, false);
 
-        // The Server Rack: placeable and two blocks tall, working from a later milestone.
-        let server_rack = registrar.block_key(&id("server_rack"));
+        // The Server Rack: two blocks tall, modules slid into its front, its block entity on the lower half.
+        let server_rack = registrar.block_key(&id(server_rack::BLOCK));
+        registrar.block_container(&server_rack, server_rack::container());
+        // Its own use answers first: modules in, modules out, a module's screen.
+        registrar.block_part(server_rack, server_rack::ServerRackBlock);
         registrar.block_part(server_rack, blocks::TallPart);
-        let server_rack_item = registrar.item_key(&id("server_rack"));
+        let entity = registrar.block_entity_type(server_rack::BLOCK).blocks(&[server_rack::BLOCK]).build();
+        if let Err(error) = registrar.block_entity_part(&entity, server_rack::ServerRackPart) {
+            context.refuse(&error.to_string());
+        }
+        registrar.menu_part(server_rack::MENU, blocks::ReadoutMenuPart);
+        let server_rack_item = registrar.item_key(&id(server_rack::BLOCK));
         registrar.item_part(server_rack_item, blocks::TallItemPart);
         network.members.insert(server_rack, false);
+        let mut module_items = Vec::new();
+        for kind in &modules::KINDS {
+            let item = registrar.item_key(&id(kind.id));
+            registrar.item_part(item, server_rack::ModuleTooltip);
+            module_items.push(item);
+        }
 
         for machine in LATER_MACHINES {
             let block = registrar.block_key(&id(machine));
@@ -85,10 +105,18 @@ impl Hooks for Mod {
         network.cable = Some(registrar.block_key(&id("poe_cable")));
         grid::set_network_blocks(network);
 
+        let mut part_items = Vec::new();
         for (name, _) in content::PARTS {
             let item = registrar.item_key(&id(name));
             registrar.item_part(item, blocks::PartTooltip);
+            part_items.push(item);
         }
+        server_rack::set_keys(server_rack::Keys {
+            parts: part_items,
+            modules: module_items,
+            display: registrar.block_key(&id("rack_module")),
+            highlight: registrar.block_key(&id("rack_highlight")),
+        });
     }
 
     /// The end of a level's tick: every network's power, paid once.
@@ -124,19 +152,53 @@ impl Hooks for Mod {
 
     fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
         event.commands.push(Command::op("jg info <pos:block_pos>", 2));
+        event.commands.extend(rack_commands::usages());
     }
 
     fn run_mod_command(&self, host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flow {
         let literals: Vec<&str> = event.command.literals.iter().map(String::as_str).collect();
-        let pos = match event.command.argument("pos") {
+        let block_pos = |name: &str| match event.command.argument(name) {
             Some(CommandArgumentValue::BlockPos(pos)) => Some(*pos),
             _ => None,
         };
-        let line = match (literals.as_slice(), pos) {
-            (["jg", "info"], Some(pos)) => info_line(host, pos),
-            _ => return Flow::Continue,
+        let integer = |name: &str| match event.command.argument(name) {
+            Some(CommandArgumentValue::Integer(v)) => Some(*v),
+            _ => None,
         };
-        let _ = host.commands().feedback(Text::literal(line));
+        let word = |name: &str| match event.command.argument(name) {
+            Some(CommandArgumentValue::String(v)) => Some(v.clone()),
+            _ => None,
+        };
+        let pos = block_pos("pos");
+        if let (["jg", "info"], Some(pos)) = (literals.as_slice(), pos) {
+            let line = info_line(host, pos);
+            let _ = host.commands().feedback(Text::literal(line));
+            return Flow::Cancel;
+        }
+        let args = rack_commands::Args {
+            pos,
+            target: block_pos("target"),
+            u: integer("u"),
+            fe: integer("fe"),
+            celsius: match event.command.argument("celsius") {
+                Some(CommandArgumentValue::Number(v)) => Some(*v),
+                _ => None,
+            },
+            kit: word("kit"),
+            era: word("era"),
+            level: word("level"),
+            state: word("state"),
+            role: word("role"),
+            preset: word("preset"),
+        };
+        let player = match event.source {
+            CommandSource::Player { player, .. } => Some(*player),
+            _ => None,
+        };
+        let Some(text) = rack_commands::run(host, &literals, &args, player) else {
+            return Flow::Continue;
+        };
+        let _ = host.commands().feedback(text);
         Flow::Cancel
     }
 }

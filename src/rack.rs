@@ -89,7 +89,7 @@ pub mod heat {
     }
 }
 
-fn ambient(host: &dyn Host, level: LevelRef, pos: [i32; 3]) -> f32 {
+pub fn ambient(host: &dyn Host, level: LevelRef, pos: [i32; 3]) -> f32 {
     level
         .biome_at(host, pos)
         .and_then(|biome| level.biome_properties(host, &biome))
@@ -267,6 +267,17 @@ impl BlockEntityPart for RackPart {
 
         let compute10 = (run.compute * 10.0).round() as i64;
         grid::report(level, pos, Snapshot::rack(run.demand, compute10, run.job_slots, placed, claim));
+        // Every cabinet on a network is one compute unit (`TERMINALS`); RAM's job slots count while it has power.
+        grid::report_rack(
+            level,
+            pos,
+            grid::RackReport {
+                compute: run.compute,
+                jobs: if run.power > 0.0 { spec.jobs as i64 } else { 0 },
+                placed,
+                ..Default::default()
+            },
+        );
 
         let net = outcome.map(|o| o.net).unwrap_or_default();
         let parent = outcome.is_some_and(|o| o.parent);

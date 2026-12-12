@@ -1,6 +1,7 @@
 # JuicetersGrid for Horizon
 
-Build a datacenter: generate power, wire racks together with PoE Cable, and keep your Terminal Cabinets cool.
+Build a datacenter: generate power, wire racks together with PoE Cable, fill Server Racks with servers, switches
+and UPSes, and keep it all cool.
 
 This is a port of the NeoForge mod JuicetersGrid 0.15.0 (Minecraft 26.1.2) to [Horizon](https://playhorizon.dev),
 Minecraft: Java Edition 26.3 rewritten in Rust. It's a native mod pinned to Horizon Nightly 2026-12-06 (`11cd443`,
@@ -50,7 +51,51 @@ horizon-launcher native-build
 
 `/jg info <pos>` (operators) prints a block's stored energy, temperature and screen data.
 
-Next milestones: racks and research, then machines, then handhelds, then the City.
+## Milestone 2: Server Racks
+
+- **Server Rack:** two blocks tall, with 10U of space. Its modules are drawn inside it, with lit LEDs when powered.
+  - **Installing:** hold a module and use it on the rack's front. A green outline shows where it will go (the lowest
+    free spot covering the aimed U), and a red one shows it doesn't fit.
+  - **Removing:** sneak and use an empty hand on a module. It comes out with its parts.
+  - **Breaking the rack** drops every module with its parts, in creative too.
+- **The rack's screen** (use it anywhere but on a module): the U column, and a CRT with state, compute, power,
+  temperature, storage, job slots, units, the UPS and the network. Click a module to open it.
+- **Modules,** with the Java numbers:
+  - Cases (Pizza Box, Clear Case, Training Rig, Blade Chassis, Mainframe) and their part slots.
+    - Click a slot to put in or take out the part on your cursor; right-click sends the part to your inventory.
+    - The case's CRT shows its CPUs, jobs, cycles, draw and disk.
+  - Rack PSU and Managed PSU. A Managed PSU powers cases by priority (Off, Low, Normal, High). Set the priority
+    on the case's tag in the rack screen, or with the button in the case's screen.
+  - Switch and Managed Switch: link the nearest switched racks by cable, 4 or 8 ports. A Managed Switch's panel
+    picks its ports.
+  - KVM Drawer: lists the rack's compute units and sets which jobs each takes (any, research, machines). With a
+    switch, it links the racks it reaches into one cluster.
+  - UPS: 40,000 FE. It covers up to 400 FE/t of its rack's shortfall and charges at 100 FE/t from spare
+    generation.
+  - Rack Chiller: adds 30 cooling for 40 FE/t.
+  - Blanking Panel, JBOD: work as in Java (passive cooling, drive bays).
+  - SIM Card, Tape Library, Print Server, Wiretap, Router, Firewall, Honeypot: they can be racked and drawn, and
+    some draw power, but their jobs arrive in later milestones.
+- **Compute units:** each case is a unit; a switched rack is one unit; a linked cluster is one unit.
+  `/jg network units` lists them. Jobs themselves arrive with research.
+- **Recipes:** the rack, every module and every rackmount and modern part have their Java recipes, with no research
+  needed. Almost all of them take Microchips or Nano Chips, which only the Chip Fabricator makes, and it works from
+  the machines milestone. Until then, survival can't build them: use creative or `/jg kit`.
+- **Commands** (operators), for testing:
+  - `/jg rack fill <pos> [kit] [modern]`: kits rackmount, modern, cluster, training, blade, mainframe, cold, jbod,
+    office, security.
+  - `/jg rack modules|eject|priority|temp|ups|link|ports|role <pos> ...`.
+  - `/jg network units <pos>` and `/jg network parent <pos>`.
+  - `/jg kit <rackmount|modern|cluster|training|mainframe>`.
+- **Not in this milestone:**
+  - Shift-clicking parts into a module.
+  - The module editor in your hand (Java's use in the air): fit parts once the module is racked.
+  - The GE Bridge stays a placeholder until GoudaTry's Horizon port has its GE.
+- Server Racks and Terminal Cabinets now let light through, as in Java, so modules aren't drawn black. A rack placed
+  with 0.1.0 relights itself on its first tick.
+
+Next milestones: research (the research tree, Packet Sniffers and research-locked recipes), then machines, then
+handhelds, then the City.
 
 ## Building from source
 
@@ -64,7 +109,7 @@ Then:
 
 - `cargo horizon-mod build` checks the content, fetches the pinned SDK into `.horizon/sdk/`, and packs
   `target/horizon-mod/juicetersgrid.hmod`.
-- `cargo test --lib` tests the network, cabinet and heat maths without the game. Use the launcher's cargo, from
+- `cargo test --lib` tests the network, cabinet, Server Rack and heat maths without the game. Use the launcher's cargo, from
   `%APPDATA%\horizon-launcher\rust\<version>\bin`.
 - To play a build, put the `.hmod` in your game folder's `horizon-native-mods\`, add `mod.juicetersgrid:true` to
   `horizon-mods.txt`, and run `horizon-launcher native-build`.
@@ -83,6 +128,10 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
   - `grid.rs`: networks.
   - `power.rs`: power blocks.
   - `rack.rs`: the Terminal Cabinet and heat.
+  - `modules.rs`: the rack module kinds.
+  - `server_rack.rs`: the Server Rack: modules, power, heat, the UPS, installing, drawing, item tooltips.
+  - `rack_screen.rs`: the rack's screens (rack, module, panel) and their buttons.
+  - `rack_commands.rs`: `/jg rack`, `/jg network` and `/jg kit`.
   - `blocks.rs`: placement, the two-tall racks, tooltips and slot rules.
   - `lib.rs`: registration and hooks.
 
@@ -95,3 +144,11 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
   - Our blocks drop whole from explosions.
 - **Two-tall racks:** when the upper half is broken, the lower half is removed without its loot. So
   `on_destroyed_by_player` breaks the lower half itself.
+- **A menu has at most 256 data slots** (16-bit each). The rack's screens pack two part codes to a slot, and a
+  module's priority into its power share.
+- **A menu's layout is fixed when it opens,** so the rack, module and panel screens are views of one menu, picked on
+  the client. A module's part slots are drawn from the menu data and clicked through menu buttons.
+- **Quick move can't empty a source slot** (stack counts can't be 0), which is why shift-click isn't supported.
+- **Light inside an occluding block is 0,** so what a block entity draws there is black. `"occludes": false` goes in
+  the block's `properties`. A world keeps the old stored light until something relights it
+  (`level.check_light`).

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BNB",
+    "OMO",
+    "INI"
+  ],
+  "key": {
+    "B": "minecraft:blaze_rod",
+    "N": "juicetersgrid:nano_chip",
+    "O": "minecraft:obsidian",
+    "M": "minecraft:magma_block",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "juicetersgrid:firewall",
+    "count": 1
+  }
+}

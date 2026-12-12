@@ -106,6 +106,84 @@ pub struct NetInfo {
     pub job_slots: i64,
 }
 
+/// One case of a Server Rack, as a compute unit sees it (`RackBlockEntity.CaseUnit`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CaseUnit {
+    pub base: usize,
+    pub compute: f32,
+    pub gpu: f32,
+    pub jobs: i64,
+    pub role: u8,
+}
+
+/// What a rack tells the network beyond its power: its compute, its cases, its switch and its UPS.
+#[derive(Clone, Debug, Default)]
+pub struct RackReport {
+    /// A Server Rack (false: a Terminal Cabinet).
+    pub server: bool,
+    pub compute: f32,
+    pub gpu: f32,
+    pub jobs: i64,
+    pub cases: Vec<CaseUnit>,
+    pub has_switch: bool,
+    pub has_kvm: bool,
+    pub link_as_one: bool,
+    pub ports: usize,
+    pub picks_ports: bool,
+    pub picks: Vec<[i32; 3]>,
+    pub rack_role: u8,
+    pub placed: i64,
+    /// FE its UPS modules can take this tick.
+    pub ups_wants: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnitKind {
+    /// Every Terminal Cabinet on the network.
+    Terminals,
+    /// One case of an unswitched Server Rack.
+    Case,
+    /// A switched Server Rack.
+    Rack,
+    /// Switched racks a KVM Drawer runs as one.
+    Cluster,
+}
+
+/// A compute unit (`ComputeUnit`): what runs jobs together.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnitInfo {
+    pub kind: UnitKind,
+    pub racks: Vec<[i32; 3]>,
+    pub base: i32,
+    pub role: u8,
+    pub compute: f32,
+    pub gpu: f32,
+    pub slots: i64,
+}
+
+/// Another rack, as a KVM Drawer's rows show it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LinkedRack {
+    pub pos: [i32; 3],
+    pub compute: f32,
+    pub gpu: f32,
+    pub slots: i64,
+    pub role: u8,
+}
+
+/// What the last solve worked out for one rack's switch and units.
+#[derive(Clone, Debug, Default)]
+pub struct RackNet {
+    /// The other switched racks on the network, nearest by cable first, with the distance.
+    pub candidates: Vec<([i32; 3], i32)>,
+    /// What this rack's ports reach.
+    pub links: Vec<[i32; 3]>,
+    /// This rack's own unit when it is switched (a rack or a cluster).
+    pub unit: Option<UnitInfo>,
+    /// Every rack on the network, as the KVM rows show one.
+    pub racks: Vec<LinkedRack>,
+}
+
 /// What the last solve decided for one member.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Outcome {
@@ -113,6 +191,8 @@ pub struct Outcome {
     pub extracted: i64,
     /// FE this battery took in.
     pub received: i64,
+    /// FE this rack's UPS modules took in.
+    pub ups_in: i64,
     /// The share of its demand the network paid (racks), 0 to 1.
     pub fraction: f32,
     /// This rack is the network's parent.
@@ -135,14 +215,29 @@ pub fn set_network_blocks(blocks: NetworkBlocks) {
     let _ = BLOCKS.set(blocks);
 }
 
+/// One network the walk found: its reporting members, its machines and every block it passes through.
+#[derive(Default)]
+struct Walked {
+    members: Vec<[i32; 3]>,
+    machines: i64,
+    nodes: HashSet<[i32; 3]>,
+    /// Cable distances from a rack, worked out when first asked, until the next walk.
+    distances: HashMap<[i32; 3], HashMap<[i32; 3], i32>>,
+}
+
 #[derive(Default)]
 struct LevelGrid {
     /// This tick's reports.
     reports: HashMap<[i32; 3], Snapshot>,
+    racks: HashMap<[i32; 3], RackReport>,
     /// The last solve's outcomes, waiting for their members' next ticks.
     outcomes: HashMap<[i32; 3], Outcome>,
-    /// The networks the last walk found, as lists of reporting members, with each network's machines.
-    networks: Vec<(Vec<[i32; 3]>, i64)>,
+    rack_outcomes: HashMap<[i32; 3], RackNet>,
+    /// The networks the last walk found.
+    networks: Vec<Walked>,
+    /// The last solve's compute units, by network, and which network each member is in.
+    units: Vec<Vec<UnitInfo>>,
+    unit_net: HashMap<[i32; 3], usize>,
     walked_for: Vec<[i32; 3]>,
     age: u32,
 }
@@ -163,6 +258,24 @@ pub fn report(level: LevelRef, pos: [i32; 3], snapshot: Snapshot) {
     grid().entry(level).or_default().reports.insert(pos, snapshot);
 }
 
+/// A rack's tick: its compute, cases and switch for this tick's solve.
+pub fn report_rack(level: LevelRef, pos: [i32; 3], rack: RackReport) {
+    grid().entry(level).or_default().racks.insert(pos, rack);
+}
+
+/// A rack's tick: what the last solve worked out for its switch and units.
+pub fn take_rack_outcome(level: LevelRef, pos: [i32; 3]) -> Option<RackNet> {
+    grid().get_mut(&level)?.rack_outcomes.remove(&pos)
+}
+
+/// The compute units of the network a member is in (`/jg network units`).
+pub fn units_at(level: LevelRef, pos: [i32; 3]) -> Option<Vec<UnitInfo>> {
+    let all = grid();
+    let state = all.get(&level)?;
+    let net = *state.unit_net.get(&pos)?;
+    state.units.get(net).cloned()
+}
+
 /// A world opened or closed: forget everything.
 pub fn clear() {
     grid().clear();
@@ -175,7 +288,11 @@ pub fn solve(host: &dyn ServerHost, level: LevelRef) {
         return;
     };
     let reports = std::mem::take(&mut state.reports);
+    let racks = std::mem::take(&mut state.racks);
     state.outcomes.clear();
+    state.rack_outcomes.clear();
+    state.units.clear();
+    state.unit_net.clear();
     if reports.is_empty() {
         state.networks.clear();
         state.walked_for.clear();
@@ -189,12 +306,247 @@ pub fn solve(host: &dyn ServerHost, level: LevelRef) {
         state.walked_for = members;
         state.age = 0;
     }
-    for (network, machines) in &state.networks {
-        let present: Vec<[i32; 3]> = network.iter().copied().filter(|pos| reports.contains_key(pos)).collect();
-        for (pos, outcome) in pay(&present, &reports, *machines) {
-            state.outcomes.insert(pos, outcome);
+    for network in &mut state.networks {
+        let present: Vec<[i32; 3]> =
+            network.members.iter().copied().filter(|pos| reports.contains_key(pos)).collect();
+        let ups_wants: HashMap<[i32; 3], i64> =
+            present.iter().filter_map(|p| racks.get(p).map(|r| (*p, r.ups_wants))).collect();
+        let mut paid = pay(&present, &reports, network.machines, &ups_wants);
+
+        // Compute units, switch links and what each rack's screens show of them.
+        let net_racks: Vec<([i32; 3], &RackReport)> =
+            present.iter().filter_map(|p| racks.get(p).map(|r| (*p, r))).collect();
+        let mut candidates: HashMap<[i32; 3], Vec<([i32; 3], i32)>> = HashMap::new();
+        for (pos, rack) in &net_racks {
+            if rack.server && rack.has_switch {
+                candidates.insert(*pos, switch_candidates(network, *pos, &net_racks));
+            }
+        }
+        let links: HashMap<[i32; 3], Vec<[i32; 3]>> = net_racks
+            .iter()
+            .map(|(pos, rack)| (*pos, links_of(rack, candidates.get(pos).map_or(&[][..], |c| c.as_slice()))))
+            .collect();
+        let units = build_units(&net_racks, &links);
+        let job_slots: i64 = units.iter().map(|u| u.slots).sum();
+        let rows: Vec<LinkedRack> = net_racks
+            .iter()
+            .map(|(pos, rack)| {
+                let unit = units.iter().find(|u| u.kind != UnitKind::Case && u.racks.contains(pos));
+                LinkedRack {
+                    pos: *pos,
+                    compute: rack.compute + rack.gpu,
+                    gpu: rack.gpu,
+                    slots: unit.map_or(rack.jobs.max(1), |u| u.slots),
+                    role: rack.rack_role,
+                }
+            })
+            .collect();
+        for (pos, rack) in &net_racks {
+            let unit = if rack.server && rack.has_switch {
+                units.iter().find(|u| matches!(u.kind, UnitKind::Rack | UnitKind::Cluster) && u.racks.contains(pos)).cloned()
+            } else {
+                None
+            };
+            state.rack_outcomes.insert(
+                *pos,
+                RackNet {
+                    candidates: candidates.remove(pos).unwrap_or_default(),
+                    links: links.get(pos).cloned().unwrap_or_default(),
+                    unit,
+                    racks: rows.clone(),
+                },
+            );
+        }
+        let index = state.units.len();
+        for pos in &present {
+            state.unit_net.insert(*pos, index);
+        }
+        state.units.push(units);
+        for (pos, outcome) in &mut paid {
+            outcome.net.job_slots = job_slots;
+            state.outcomes.insert(*pos, *outcome);
         }
     }
+}
+
+/// `BlockPos.asLong`, the order Java breaks ties in.
+pub fn as_long(pos: [i32; 3]) -> i64 {
+    ((pos[0] as i64 & 0x3FF_FFFF) << 38) | ((pos[2] as i64 & 0x3FF_FFFF) << 12) | (pos[1] as i64 & 0xFFF)
+}
+
+/// Blocks of cable from either half of rack `from` to either half of every other rack (`cableDistance`),
+/// a walk over the network's blocks.
+fn distances_from(network: &mut Walked, from: [i32; 3]) -> &HashMap<[i32; 3], i32> {
+    if !network.distances.contains_key(&from) {
+        let mut dist: HashMap<[i32; 3], i32> = HashMap::new();
+        let mut queue = VecDeque::new();
+        for start in [from, crate::util::above(from)] {
+            if network.nodes.contains(&start) || start == from {
+                dist.insert(start, 0);
+                queue.push_back(start);
+            }
+        }
+        while let Some(pos) = queue.pop_front() {
+            let d = dist[&pos];
+            for next in crate::util::neighbours(pos) {
+                if network.nodes.contains(&next) && !dist.contains_key(&next) {
+                    dist.insert(next, d + 1);
+                    queue.push_back(next);
+                }
+            }
+        }
+        network.distances.insert(from, dist);
+    }
+    &network.distances[&from]
+}
+
+/// The other switched Server Racks a rack's switch could reach, nearest by cable first
+/// (`GridNetwork.switchCandidates`).
+fn switch_candidates(network: &mut Walked, from: [i32; 3], racks: &[([i32; 3], &RackReport)]) -> Vec<([i32; 3], i32)> {
+    let dist = distances_from(network, from);
+    let mut out: Vec<([i32; 3], i32)> = racks
+        .iter()
+        .filter(|(pos, rack)| *pos != from && rack.server && rack.has_switch)
+        .filter_map(|(pos, _)| {
+            let d = [*pos, crate::util::above(*pos)].iter().filter_map(|p| dist.get(p).copied()).min()?;
+            Some((*pos, d))
+        })
+        .collect();
+    out.sort_by(|(pa, da), (pb, db)| da.cmp(db).then(as_long(*pa).cmp(&as_long(*pb))));
+    out
+}
+
+/// What a rack's ports reach (`GridNetwork.linksOf`): the racks picked, in pick order, with a Managed
+/// Switch and picks; else the nearest; as many as it has ports.
+pub fn links_of(rack: &RackReport, candidates: &[([i32; 3], i32)]) -> Vec<[i32; 3]> {
+    if !rack.server || !rack.has_switch {
+        return Vec::new();
+    }
+    let mut links: Vec<[i32; 3]> = if rack.picks_ports && !rack.picks.is_empty() {
+        let mut picked = Vec::new();
+        for pick in &rack.picks {
+            if candidates.iter().any(|(pos, _)| pos == pick) && !picked.contains(pick) {
+                picked.push(*pick);
+            }
+        }
+        picked
+    } else {
+        candidates.iter().map(|(pos, _)| *pos).collect()
+    };
+    links.truncate(rack.ports);
+    links
+}
+
+/// The network's compute units (`GridNetwork.buildUnits`).
+pub fn build_units(racks: &[([i32; 3], &RackReport)], links: &HashMap<[i32; 3], Vec<[i32; 3]>>) -> Vec<UnitInfo> {
+    let mut units = Vec::new();
+    // Every Terminal Cabinet together.
+    let cabinets: Vec<&([i32; 3], &RackReport)> = racks.iter().filter(|(_, r)| !r.server).collect();
+    let (c, g, j) = cabinets.iter().fold((0.0, 0.0, 0), |(c, g, j), (_, r)| (c + r.compute, g + r.gpu, j + r.jobs));
+    if c + g > 0.0 {
+        units.push(UnitInfo {
+            kind: UnitKind::Terminals,
+            racks: cabinets.iter().map(|(p, _)| *p).collect(),
+            base: -1,
+            role: 0,
+            compute: c,
+            gpu: g,
+            slots: j.max(1),
+        });
+    }
+    // Unswitched Server Racks: a unit per case.
+    for (pos, rack) in racks.iter().filter(|(_, r)| r.server && !r.has_switch) {
+        for case in rack.cases.iter().filter(|c| c.compute + c.gpu > 0.0) {
+            units.push(UnitInfo {
+                kind: UnitKind::Case,
+                racks: vec![*pos],
+                base: case.base as i32,
+                role: case.role,
+                compute: case.compute,
+                gpu: case.gpu,
+                slots: case.jobs.max(1),
+            });
+        }
+    }
+    // Switched racks: one unit each, or clusters joined by their heads' links.
+    let switched: Vec<([i32; 3], &RackReport)> =
+        racks.iter().filter(|(_, r)| r.server && r.has_switch).map(|(p, r)| (*p, *r)).collect();
+    let mut parent: Vec<usize> = (0..switched.len()).collect();
+    fn find(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let is_head = |r: &RackReport| r.link_as_one && r.has_kvm && r.has_switch;
+    for (i, (pos, rack)) in switched.iter().enumerate() {
+        if !is_head(rack) {
+            continue;
+        }
+        for link in links.get(pos).map_or(&[][..], |l| l.as_slice()) {
+            if let Some(j) = switched.iter().position(|(p, _)| p == link) {
+                let (a, b) = (find(&mut parent, i), find(&mut parent, j));
+                if a != b {
+                    parent[a] = b;
+                }
+            }
+        }
+    }
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut roots: Vec<usize> = Vec::new();
+    for i in 0..switched.len() {
+        let root = find(&mut parent, i);
+        match roots.iter().position(|r| *r == root) {
+            Some(g) => groups[g].push(i),
+            None => {
+                roots.push(root);
+                groups.push(vec![i]);
+            }
+        }
+    }
+    for group in groups {
+        let (c, g, j) =
+            group.iter().fold((0.0, 0.0, 0), |(c, g, j), i| (c + switched[*i].1.compute, g + switched[*i].1.gpu, j + switched[*i].1.jobs));
+        if c + g <= 0.0 {
+            continue;
+        }
+        if group.len() == 1 {
+            let (pos, rack) = switched[group[0]];
+            units.push(UnitInfo {
+                kind: UnitKind::Rack,
+                racks: vec![pos],
+                base: -1,
+                role: rack.rack_role,
+                compute: c,
+                gpu: g,
+                slots: j.max(1),
+            });
+            continue;
+        }
+        let head = group
+            .iter()
+            .copied()
+            .filter(|i| is_head(switched[*i].1))
+            .min_by(|a, b| {
+                let (pa, ra) = switched[*a];
+                let (pb, rb) = switched[*b];
+                ra.placed.cmp(&rb.placed).then(as_long(pa).cmp(&as_long(pb)))
+            })
+            .unwrap_or(group[0]);
+        let mut members = vec![switched[head].0];
+        members.extend(group.iter().filter(|i| **i != head).map(|i| switched[*i].0));
+        units.push(UnitInfo {
+            kind: UnitKind::Cluster,
+            racks: members,
+            base: -1,
+            role: switched[head].1.rack_role,
+            compute: c,
+            gpu: g,
+            slots: j.max(1),
+        });
+    }
+    units
 }
 
 /// The networks among this tick's reporting members: a walk from each through every network block and
@@ -204,7 +556,7 @@ fn walk(
     level: LevelRef,
     reports: &HashMap<[i32; 3], Snapshot>,
     members: &[[i32; 3]],
-) -> Vec<(Vec<[i32; 3]>, i64)> {
+) -> Vec<Walked> {
     let blocks = BLOCKS.get();
     let host: &dyn Host = host;
     let mut assigned: HashSet<[i32; 3]> = HashSet::new();
@@ -250,15 +602,20 @@ fn walk(
             }
         }
         assigned.extend(found.iter().copied());
-        networks.push((found, machines));
+        networks.push(Walked { members: found, machines, nodes: seen, distances: HashMap::new() });
     }
     networks
 }
 
 /// One network's tick (`GridNetwork.tick`): the racks' demand paid from the sources, free power first, then
 /// fuel, then batteries, fullest first within each; short on power, every rack runs at the same fraction.
-/// Then the generators' spare FE flows into the batteries.
-fn pay(members: &[[i32; 3]], reports: &HashMap<[i32; 3], Snapshot>, machines: i64) -> Vec<([i32; 3], Outcome)> {
+/// Then the racks' UPS modules charge from the generators' spare FE (`chargeUps`), then the batteries do.
+fn pay(
+    members: &[[i32; 3]],
+    reports: &HashMap<[i32; 3], Snapshot>,
+    machines: i64,
+    ups_wants: &HashMap<[i32; 3], i64>,
+) -> Vec<([i32; 3], Outcome)> {
     let demand: i64 = members.iter().map(|p| reports[p]).filter(|s| s.role == Role::Rack).map(|s| s.demand).sum();
     // What each source can give this tick, and what each has left as the network draws.
     let mut sources: Vec<([i32; 3], Snapshot)> =
@@ -282,6 +639,25 @@ fn pay(members: &[[i32; 3]], reports: &HashMap<[i32; 3], Snapshot>, machines: i6
         if took > 0 {
             *extracted.entry(*pos).or_default() += took;
             owed -= took;
+        }
+    }
+    // UPS modules charge first, from the generators only (`chargeUps`).
+    let mut ups_in: HashMap<[i32; 3], i64> = HashMap::new();
+    let mut wanting: Vec<([i32; 3], i64)> =
+        members.iter().filter_map(|p| ups_wants.get(p).filter(|w| **w > 0).map(|w| (*p, *w))).collect();
+    wanting.sort_unstable();
+    for (rack, mut want) in wanting {
+        for (pos, source) in sources.iter().filter(|(_, s)| !s.buffer) {
+            if want <= 0 {
+                break;
+            }
+            let left = source.energy - extracted.get(pos).copied().unwrap_or(0);
+            let took = left.min(want);
+            if took > 0 {
+                *extracted.entry(*pos).or_default() += took;
+                *ups_in.entry(rack).or_default() += took;
+                want -= took;
+            }
         }
     }
     // Spare FE from the generators (not the batteries) charges the batteries, so solar can carry a
@@ -340,6 +716,7 @@ fn pay(members: &[[i32; 3]], reports: &HashMap<[i32; 3], Snapshot>, machines: i6
             let outcome = Outcome {
                 extracted: extracted.get(pos).copied().unwrap_or(0),
                 received: received.get(pos).copied().unwrap_or(0),
+                ups_in: ups_in.get(pos).copied().unwrap_or(0),
                 fraction,
                 parent: parent == Some(*pos),
                 net,
@@ -369,7 +746,7 @@ mod tests {
             (rack_a, Snapshot::rack(30, 0, 1, 1, 0)),
             (rack_b, Snapshot::rack(30, 0, 1, 2, 0)),
         ]);
-        let out: HashMap<_, _> = pay(&[solar, battery, rack_a, rack_b], &r, 0).into_iter().collect();
+        let out: HashMap<_, _> = pay(&[solar, battery, rack_a, rack_b], &r, 0, &HashMap::new()).into_iter().collect();
         assert_eq!(out[&solar].extracted, 10);
         assert_eq!(out[&battery].extracted, 20);
         assert!((out[&rack_a].fraction - 0.5).abs() < 1e-6);
@@ -385,7 +762,7 @@ mod tests {
             (generator, Snapshot::source(20_000, 20_000, 0, 1, false, 40)),
             (battery, Snapshot::source(0, 500_000, 2000, 2, true, 0)),
         ]);
-        let out: HashMap<_, _> = pay(&[generator, battery], &r, 0).into_iter().collect();
+        let out: HashMap<_, _> = pay(&[generator, battery], &r, 0, &HashMap::new()).into_iter().collect();
         assert_eq!(out[&battery].received, 2000);
         assert_eq!(out[&generator].extracted, 2000);
     }
@@ -395,7 +772,7 @@ mod tests {
         let a = [0, 0, 0];
         let b = [1, 0, 0];
         let r = reports(&[(a, Snapshot::rack(0, 0, 0, 1, 5)), (b, Snapshot::rack(0, 0, 0, 2, 9))]);
-        let out: HashMap<_, _> = pay(&[a, b], &r, 0).into_iter().collect();
+        let out: HashMap<_, _> = pay(&[a, b], &r, 0, &HashMap::new()).into_iter().collect();
         assert!(out[&b].parent && !out[&a].parent);
     }
 }

@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "MFM",
+    "QPQ",
+    "GWG"
+  ],
+  "key": {
+    "M": "juicetersgrid:microchip",
+    "F": "juicetersgrid:fan_tray",
+    "Q": "minecraft:quartz",
+    "P": "juicetersgrid:gpu_pixel_pusher",
+    "G": "minecraft:gold_ingot",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:gpu_shader",
+    "count": 1
+  }
+}

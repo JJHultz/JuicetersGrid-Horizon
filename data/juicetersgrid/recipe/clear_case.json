@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GNG",
+    "MWM",
+    "IAI"
+  ],
+  "key": {
+    "G": "minecraft:glass",
+    "N": "juicetersgrid:nano_chip",
+    "M": "juicetersgrid:microchip",
+    "W": "juicetersgrid:copper_wire",
+    "I": "minecraft:iron_ingot",
+    "A": "minecraft:amethyst_shard"
+  },
+  "result": {
+    "id": "juicetersgrid:clear_case",
+    "count": 1
+  }
+}

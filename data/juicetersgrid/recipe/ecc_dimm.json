@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "DED",
+    "GMG"
+  ],
+  "key": {
+    "D": "juicetersgrid:ddr_dimm",
+    "E": "minecraft:emerald",
+    "G": "minecraft:gold_nugget",
+    "M": "juicetersgrid:microchip"
+  },
+  "result": {
+    "id": "juicetersgrid:ecc_dimm",
+    "count": 1
+  }
+}

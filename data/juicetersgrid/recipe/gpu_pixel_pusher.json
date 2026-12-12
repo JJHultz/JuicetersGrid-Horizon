@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " F ",
+    "MCM",
+    "GWG"
+  ],
+  "key": {
+    "F": "juicetersgrid:fan_tray",
+    "M": "juicetersgrid:microchip",
+    "C": "juicetersgrid:cpu_32bit",
+    "G": "minecraft:gold_nugget",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:gpu_pixel_pusher",
+    "count": 1
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "  B",
+    " R ",
+    "W  "
+  ],
+  "key": {
+    "B": "minecraft:iron_bars",
+    "R": "minecraft:lightning_rod",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:yagi_antenna",
+    "count": 1
+  }
+}

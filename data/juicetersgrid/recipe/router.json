@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "R R",
+    "WMW",
+    "IEI"
+  ],
+  "key": {
+    "R": "minecraft:lightning_rod",
+    "W": "juicetersgrid:copper_wire",
+    "M": "juicetersgrid:microchip",
+    "I": "minecraft:iron_ingot",
+    "E": "minecraft:ender_pearl"
+  },
+  "result": {
+    "id": "juicetersgrid:router",
+    "count": 1
+  }
+}

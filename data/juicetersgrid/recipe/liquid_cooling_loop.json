@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CBC",
+    "PHP",
+    "CNC"
+  ],
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "B": "minecraft:water_bucket",
+    "P": "minecraft:glass_pane",
+    "H": "juicetersgrid:heat_pipe_cooler",
+    "N": "juicetersgrid:nano_chip"
+  },
+  "result": {
+    "id": "juicetersgrid:liquid_cooling_loop",
+    "count": 1
+  }
+}

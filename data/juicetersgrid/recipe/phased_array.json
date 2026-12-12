@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GPG",
+    "NLN",
+    "GWG"
+  ],
+  "key": {
+    "G": "minecraft:gold_nugget",
+    "P": "minecraft:glass_pane",
+    "N": "juicetersgrid:nano_chip",
+    "L": "minecraft:lightning_rod",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:phased_array",
+    "count": 1
+  }
+}

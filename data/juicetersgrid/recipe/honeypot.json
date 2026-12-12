@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "HCH",
+    "WMW",
+    "IBI"
+  ],
+  "key": {
+    "H": "minecraft:honeycomb",
+    "C": "minecraft:chest",
+    "W": "juicetersgrid:copper_wire",
+    "M": "juicetersgrid:microchip",
+    "I": "minecraft:iron_ingot",
+    "B": "minecraft:honey_bottle"
+  },
+  "result": {
+    "id": "juicetersgrid:honeypot",
+    "count": 1
+  }
+}

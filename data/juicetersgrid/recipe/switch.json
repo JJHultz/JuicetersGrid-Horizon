@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "WWW",
+    "MCM",
+    "III"
+  ],
+  "key": {
+    "W": "juicetersgrid:copper_wire",
+    "M": "juicetersgrid:microchip",
+    "C": "juicetersgrid:logic_chip",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "juicetersgrid:switch",
+    "count": 1
+  }
+}

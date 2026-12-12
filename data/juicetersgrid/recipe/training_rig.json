@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IFI",
+    "MPM",
+    "IWI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "F": "juicetersgrid:fan_tray",
+    "M": "juicetersgrid:microchip",
+    "P": "juicetersgrid:pizza_box",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:training_rig",
+    "count": 1
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GKG",
+    "KCK",
+    "GAG"
+  ],
+  "key": {
+    "G": "minecraft:gold_nugget",
+    "K": "minecraft:dried_kelp",
+    "C": "juicetersgrid:nano_chip",
+    "A": "minecraft:amethyst_shard"
+  },
+  "result": {
+    "id": "juicetersgrid:lto_cartridge",
+    "count": 2
+  }
+}

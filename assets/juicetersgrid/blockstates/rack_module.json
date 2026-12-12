@@ -1,0 +1,130 @@
+{
+  "variants": {
+    "lit=false,module=pizza_box": {
+      "model": "juicetersgrid:block/rack_module/pizza_box"
+    },
+    "lit=true,module=pizza_box": {
+      "model": "juicetersgrid:block/rack_module/pizza_box_leds"
+    },
+    "lit=false,module=clear_case": {
+      "model": "juicetersgrid:block/rack_module/clear_case"
+    },
+    "lit=true,module=clear_case": {
+      "model": "juicetersgrid:block/rack_module/clear_case_leds"
+    },
+    "lit=false,module=rack_psu": {
+      "model": "juicetersgrid:block/rack_module/rack_psu"
+    },
+    "lit=true,module=rack_psu": {
+      "model": "juicetersgrid:block/rack_module/rack_psu_leds"
+    },
+    "lit=false,module=managed_psu": {
+      "model": "juicetersgrid:block/rack_module/managed_psu"
+    },
+    "lit=true,module=managed_psu": {
+      "model": "juicetersgrid:block/rack_module/managed_psu_leds"
+    },
+    "lit=false,module=blanking_panel": {
+      "model": "juicetersgrid:block/rack_module/blanking_panel"
+    },
+    "lit=true,module=blanking_panel": {
+      "model": "juicetersgrid:block/rack_module/blanking_panel"
+    },
+    "lit=false,module=switch": {
+      "model": "juicetersgrid:block/rack_module/switch"
+    },
+    "lit=true,module=switch": {
+      "model": "juicetersgrid:block/rack_module/switch_leds"
+    },
+    "lit=false,module=managed_switch": {
+      "model": "juicetersgrid:block/rack_module/managed_switch"
+    },
+    "lit=true,module=managed_switch": {
+      "model": "juicetersgrid:block/rack_module/managed_switch_leds"
+    },
+    "lit=false,module=kvm_drawer": {
+      "model": "juicetersgrid:block/rack_module/kvm_drawer"
+    },
+    "lit=true,module=kvm_drawer": {
+      "model": "juicetersgrid:block/rack_module/kvm_drawer_leds"
+    },
+    "lit=false,module=ups": {
+      "model": "juicetersgrid:block/rack_module/ups"
+    },
+    "lit=true,module=ups": {
+      "model": "juicetersgrid:block/rack_module/ups_leds"
+    },
+    "lit=false,module=rack_chiller": {
+      "model": "juicetersgrid:block/rack_module/rack_chiller"
+    },
+    "lit=true,module=rack_chiller": {
+      "model": "juicetersgrid:block/rack_module/rack_chiller_leds"
+    },
+    "lit=false,module=training_rig": {
+      "model": "juicetersgrid:block/rack_module/training_rig"
+    },
+    "lit=true,module=training_rig": {
+      "model": "juicetersgrid:block/rack_module/training_rig_leds"
+    },
+    "lit=false,module=sim_card": {
+      "model": "juicetersgrid:block/rack_module/sim_card"
+    },
+    "lit=true,module=sim_card": {
+      "model": "juicetersgrid:block/rack_module/sim_card_leds"
+    },
+    "lit=false,module=blade_chassis": {
+      "model": "juicetersgrid:block/rack_module/blade_chassis"
+    },
+    "lit=true,module=blade_chassis": {
+      "model": "juicetersgrid:block/rack_module/blade_chassis_leds"
+    },
+    "lit=false,module=mainframe": {
+      "model": "juicetersgrid:block/rack_module/mainframe"
+    },
+    "lit=true,module=mainframe": {
+      "model": "juicetersgrid:block/rack_module/mainframe_leds"
+    },
+    "lit=false,module=jbod": {
+      "model": "juicetersgrid:block/rack_module/jbod"
+    },
+    "lit=true,module=jbod": {
+      "model": "juicetersgrid:block/rack_module/jbod_leds"
+    },
+    "lit=false,module=tape_library": {
+      "model": "juicetersgrid:block/rack_module/tape_library"
+    },
+    "lit=true,module=tape_library": {
+      "model": "juicetersgrid:block/rack_module/tape_library_leds"
+    },
+    "lit=false,module=print_server": {
+      "model": "juicetersgrid:block/rack_module/print_server"
+    },
+    "lit=true,module=print_server": {
+      "model": "juicetersgrid:block/rack_module/print_server_leds"
+    },
+    "lit=false,module=wiretap": {
+      "model": "juicetersgrid:block/rack_module/wiretap"
+    },
+    "lit=true,module=wiretap": {
+      "model": "juicetersgrid:block/rack_module/wiretap_leds"
+    },
+    "lit=false,module=router": {
+      "model": "juicetersgrid:block/rack_module/router"
+    },
+    "lit=true,module=router": {
+      "model": "juicetersgrid:block/rack_module/router_leds"
+    },
+    "lit=false,module=firewall": {
+      "model": "juicetersgrid:block/rack_module/firewall"
+    },
+    "lit=true,module=firewall": {
+      "model": "juicetersgrid:block/rack_module/firewall_leds"
+    },
+    "lit=false,module=honeypot": {
+      "model": "juicetersgrid:block/rack_module/honeypot"
+    },
+    "lit=true,module=honeypot": {
+      "model": "juicetersgrid:block/rack_module/honeypot_leds"
+    }
+  }
+}

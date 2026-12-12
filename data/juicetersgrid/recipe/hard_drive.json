@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IMI",
+    "IRI",
+    "IWI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "M": "juicetersgrid:microchip",
+    "R": "juicetersgrid:reel_to_reel",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:hard_drive",
+    "count": 1
+  }
+}

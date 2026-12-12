@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IMI",
+    "FWF",
+    "III"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "M": "juicetersgrid:microchip",
+    "F": "juicetersgrid:box_fan",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:fan_tray",
+    "count": 1
+  }
+}

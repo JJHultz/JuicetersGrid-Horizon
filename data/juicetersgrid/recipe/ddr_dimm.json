@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "MMM",
+    "GWG"
+  ],
+  "key": {
+    "M": "juicetersgrid:microchip",
+    "G": "minecraft:gold_nugget",
+    "W": "juicetersgrid:copper_wire"
+  },
+  "result": {
+    "id": "juicetersgrid:ddr_dimm",
+    "count": 1
+  }
+}
