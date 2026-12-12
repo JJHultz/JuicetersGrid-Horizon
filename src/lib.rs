@@ -33,7 +33,7 @@ use mod_api::{
     self, BlockDropsEvent, Command, CommandArgumentValue, CommandSource, Flow, Hooks, HostSide, LevelHost, LevelTickPostEvent,
     ClientHost, ClientTickPostEvent, ComponentTypesEvent, CraftingRecipeChoiceEvent, ItemCraftedEvent, LoopContext, PlayerLoggedInEvent,
     LivingEntityUseItemFinishEvent, LivingEntityUseItemStartEvent, PlayerContainerCloseEvent, PlayerContainerOpenEvent,
-    RegisterCommandsEvent, RegisterParticleProvidersEvent, Registrar, ScreenMouseButtonPressedPreEvent,
+    PlayerSaveToFileEvent, RegisterCommandsEvent, RegisterParticleProvidersEvent, Registrar, ScreenMouseButtonPressedPreEvent,
     ScreenMouseButtonReleasedPreEvent, ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent,
     RegistrationContext, RunModCommandEvent, ServerHost, Text, WorldLifecycleEvent,
 };
@@ -245,6 +245,10 @@ impl Hooks for Mod {
 
     fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
         research::player_joined(host, event.player);
+    }
+
+    fn player_save_to_file(&self, host: &mut dyn ServerHost, event: &mut PlayerSaveToFileEvent<'_>) {
+        research::player_saved(host, event.player);
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPostEvent) {

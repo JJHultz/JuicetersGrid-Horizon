@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 
 use mod_api::{
-    AttachmentCodec, AttachmentError, AttachmentType, ClientHost, Compound, CraftingGrid, CraftingRecipeChoiceEvent,
+    AttachmentCodec, AttachmentError, AttachmentType, ClientHost, Compound, ConfigFileError, ConfigPath, CraftingGrid, CraftingRecipeChoiceEvent,
     CraftingRecipeCodec, CraftingRecipeKind, Flow, Holder, InventoryTickEvent, ItemKey, ItemStack, LevelRef,
     LoopSide, OnEntityItemUpdateEvent, ServerHost, SoundSource, Tag, Text,
 };
@@ -108,6 +108,16 @@ impl Research {
         self.scans.get(key).copied().unwrap_or(0)
     }
 
+    /// Everything either record has.
+    fn merged(mut self, other: Research) -> Research {
+        self.unlocked.extend(other.unlocked);
+        for (key, n) in other.scans {
+            let mine = self.scans.entry(key).or_insert(0);
+            *mine = n.max(*mine);
+        }
+        self
+    }
+
     /// Counts a scan; stops counting past the last one that pays.
     pub fn record_scan(&mut self, key: &str) {
         let n = self.scan_count(key);
@@ -167,8 +177,13 @@ pub fn update(host: &mut dyn ServerHost, player: u128, change: impl FnOnce(&mut 
     let Ok(mut r) = RESEARCH.get(host.attachments(), Holder::Player(player)) else {
         return false;
     };
+    let before = r.clone();
     change(&mut r);
     remember(LoopSide::Server, player, &r);
+    // Scans wait for the next save, so that after a crash they go back together with the data they paid.
+    if r.unlocked != before.unlocked || r.scans.len() < before.scans.len() {
+        store(host, player, &r);
+    }
     let done = RESEARCH.set(host.attachments(), Holder::Player(player), r).is_ok();
     // A crafting grid they have open may now make (or no longer make) a researched recipe. The game remakes it
     // only outside the player's own turn (a command of theirs is one), so on the next tick.
@@ -177,6 +192,75 @@ pub fn update(host: &mut dyn ServerHost, player: u128, change: impl FnOnce(&mut 
         queue.push(player);
     }
     done
+}
+
+// --- research kept with the world ---------------------------------------------------------------------
+//
+// Horizon's autosave (Nightly 2026-12-06) writes a player's file without its attachments, and only a clean quit
+// writes them: after a crash, the attachment alone would lose everything a player has researched. So the world
+// holds a copy too, as Java's `ResearchData` does: `horizon-mod-data/juicetersgrid/research/<uuid>.json`.
+
+fn file(player: u128, suffix: &str) -> Option<ConfigPath> {
+    ConfigPath::new(&format!("research/{}{suffix}.json", uuid_string(player))).ok()
+}
+
+fn to_json(r: &Research) -> String {
+    let unlocked: Vec<String> = r.unlocked.iter().map(|id| format!("{id:?}")).collect();
+    let scans: Vec<String> = r.scans.iter().map(|(key, n)| format!("{key:?}: {n}")).collect();
+    format!("{{\n  \"unlocked\": [{}],\n  \"scans\": {{{}}}\n}}\n", unlocked.join(", "), scans.join(", "))
+}
+
+fn from_json(text: &str) -> Result<Research, String> {
+    let value = Json::parse(text)?;
+    let mut r = Research::default();
+    for id in value.get("unlocked").and_then(Json::as_array).ok_or("no unlocked list")? {
+        r.unlocked.insert(id.as_str().ok_or("a node isn't text")?.to_owned());
+    }
+    for (key, n) in value.get("scans").and_then(Json::as_object).ok_or("no scans")? {
+        r.scans.insert(key.clone(), n.as_number().ok_or("a scan count isn't a number")? as i32);
+    }
+    Ok(r)
+}
+
+fn store(host: &dyn ServerHost, player: u128, r: &Research) {
+    let Some(path) = file(player, "") else {
+        return;
+    };
+    if let Err(error) = host.world_data_files().write(&path, to_json(r).as_bytes()) {
+        eprintln!("JuicetersGrid: couldn't save a player's research: {error}");
+    }
+}
+
+/// The world's copy of a player's research. One that can't be read is set aside, not written over.
+fn stored(host: &dyn ServerHost, player: u128) -> Option<Research> {
+    let path = file(player, "")?;
+    let files = host.world_data_files();
+    let bytes = match files.read(&path) {
+        Ok(bytes) => bytes,
+        Err(ConfigFileError::NotFound) => return None,
+        Err(error) => {
+            eprintln!("JuicetersGrid: couldn't read a player's research: {error}");
+            return None;
+        }
+    };
+    match from_json(&String::from_utf8_lossy(&bytes)) {
+        Ok(r) => Some(r),
+        Err(error) => {
+            eprintln!("JuicetersGrid: a player's research file is damaged ({error}); keeping a copy");
+            if let Some(aside) = file(player, ".damaged") {
+                let _ = files.write(&aside, &bytes);
+            }
+            None
+        }
+    }
+}
+
+/// `player_save_to_file`: the game saved this player (an autosave, or they're leaving), so the world's copy is
+/// brought up to date. A player who is already gone keeps the copy they have, and their own file has the rest.
+pub fn player_saved(host: &mut dyn ServerHost, player: u128) {
+    if let Ok(Some(r)) = RESEARCH.get_existing(host.attachments(), Holder::Player(player)) {
+        store(host, player, &r);
+    }
 }
 
 /// Players whose crafting grids [`tick`] remakes.
@@ -488,7 +572,14 @@ fn remember(side: LoopSide, player: u128, r: &Research) {
 
 /// A player joined: what they've researched, for their crafting grids.
 pub fn player_joined(host: &mut dyn ServerHost, player: u128) {
-    let r = of(host, player);
+    let mut r = of(host, player);
+    if let Some(kept) = stored(host, player) {
+        let merged = r.clone().merged(kept);
+        if merged != r {
+            let _ = RESEARCH.set(host.attachments(), Holder::Player(player), merged.clone());
+            r = merged;
+        }
+    }
     remember(LoopSide::Server, player, &r);
 }
 
@@ -941,6 +1032,25 @@ pub fn rack_at(host: &mut dyn ServerHost, pos: [i32; 3]) -> Option<[i32; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_worlds_copy_reads_back_and_merges() {
+        let mut r = Research::default();
+        assert_eq!(from_json(&to_json(&r)), Ok(r.clone()));
+        r.unlocked.extend(["reel_talk".to_owned(), "big_fan".to_owned()]);
+        r.record_scan("mob:minecraft:pig");
+        r.record_scan("mob:minecraft:pig");
+        assert_eq!(from_json(&to_json(&r)), Ok(r.clone()));
+        // After a crash the attachment is empty; after a clean quit both copies agree.
+        assert_eq!(Research::default().merged(r.clone()), r);
+        assert_eq!(r.clone().merged(r.clone()), r);
+        let mut older = r.clone();
+        older.unlocked.remove("big_fan");
+        older.scans.insert("mob:minecraft:pig".into(), 1);
+        assert_eq!(r.clone().merged(older), r);
+        assert!(from_json("").is_err());
+        assert!(from_json("{\"unlocked\": [").is_err());
+    }
 
     #[test]
     fn the_tree_hangs_together() {

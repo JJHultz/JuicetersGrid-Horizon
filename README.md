@@ -113,6 +113,8 @@ horizon-launcher native-build
     A job that finishes while its owner is offline waits for them.
   - The screen closes when you walk more than 8 blocks from the rack. Tabs appear once there's more than one tree
     (milestone 4).
+- **What you've researched is kept with the world,** in
+  `horizon-mod-data/juicetersgrid/research/<player uuid>.json`, so a crash can't lose it.
 - **Locked recipes:** the Java mod's 51 research nodes lock 64 recipes. A locked recipe shows a Locked Recipe
   ("Needs research: ...") that gives the ingredients back when taken.
 - **Chip and Nano Fabricators,** with the Java numbers:
@@ -215,5 +217,9 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
 - **A block has one menu,** so the research screen is the mod's own screen (`mod_screen_open`). It talks to the
   server through typed payloads (`play_to_server_typed`, `play_to_client_typed`). `mod_screen_open` returns false
   while another screen is open, so the client closes the rack's screen first.
+- **An autosave leaves out player attachments.** It writes the player's file with no `horizon:attachments` at all,
+  over one that had them. Only a clean quit writes them, so after a crash they're gone. Research is therefore
+  also written with `world_data_files()`: at once when a node is unlocked, with the player's save for scans, and
+  read back when the player joins.
 - **An invalid registry key refuses the whole mod at startup** (for example `item_key("juicetersgrid:")`), and the
   game stops with a crash report.
