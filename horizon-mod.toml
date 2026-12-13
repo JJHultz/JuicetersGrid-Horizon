@@ -7,11 +7,12 @@
 # its compute, power draw and heat. Milestone 2, "Server Racks": the 10U Server Rack and its 21 modules
 # (cases, PSUs, switches, KVM, UPS, chiller), compute units and clusters. Milestone 3, "Research and
 # fabrication": research data and the Packet Sniffer, the research tree and its locked recipes, and the Chip and
-# Nano Fabricators. Next: gear, digital storage, the JuicetersGrid dimension and the digital suit.
+# Nano Fabricators. Milestone 4, "Gear" (in progress): the Switchblade line, its patches, power and habits, and the
+# Patch Bay. Next: more gear, digital storage, the JuicetersGrid dimension and the digital suit.
 id = "juicetersgrid"
 name = "JuicetersGrid"
-version = "0.3.0"
-description = "A datacenter tech mod: power, PoE Cable networks, Server Racks, research and fabrication (milestone 3 of the Horizon port)."
+version = "0.4.0"
+description = "A datacenter tech mod: power, PoE Cable networks, Server Racks, research, fabrication and gear that keeps upgrading (milestone 4 of the Horizon port)."
 authors = ["Jace"]
 api = "0.2"
 # Blocks, items and block entities are registered, so the server and every player need the mod.
