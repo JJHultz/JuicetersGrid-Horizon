@@ -144,7 +144,7 @@ pub struct Burst {
 }
 
 /// Lines whose items exist so far.
-const BUILT: usize = 4;
+const BUILT: usize = 5;
 
 /// Which gear an item is: its line, and 1 to 3 for its version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

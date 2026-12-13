@@ -9,12 +9,13 @@ import os
 from PIL import Image
 
 import gear_microkernel
+import gear_num_pad
 import gear_patch_cable
 import gear_safe_boots
 from gear_draw import BOTTOM, MOD, beige_panel, folding_item, in_hand, mirror, part, save_part, write_json
 
 # Every line of gear but the Switchblade has a file of its own: its items (GEAR), patches, research, words and art.
-LINES = [gear_microkernel, gear_patch_cable, gear_safe_boots]
+LINES = [gear_microkernel, gear_patch_cable, gear_safe_boots, gear_num_pad]
 
 # --- the gear this port adds -----------------------------------------------------------------------------
 
@@ -25,7 +26,8 @@ SWITCHBLADES = [
     {"id": "core_switchblade", "name": "Core Switchblade", "durability": 2600, "rarity": "rare"},
 ]
 GEAR = [*SWITCHBLADES, *(g for line in LINES for g in line.GEAR)]
-GEAR_ITEMS = [g["id"] for g in GEAR]
+# In the order of the creative tab: each line's gear, then what else belongs to it.
+GEAR_ITEMS = [g["id"] for g in GEAR] + [item for line in LINES for item in getattr(line, "ITEMS", [])]
 
 # Patch id (its research node's) -> its English name and what it does, as src/gear.rs orders them.
 PATCHES = {
@@ -226,15 +228,13 @@ def item_file(gear):
     """A line's items say what they're copied from and which components are their own; the Switchblade's are swords."""
     line = next((line for line in LINES if gear in line.GEAR), None)
     own = line.components(gear) if line else {"minecraft:tool": sword_tool()}
+    components = {"minecraft:max_damage": gear["durability"], "minecraft:enchantable": {"value": 14}, **own}
     return {
         "template": getattr(line, "TEMPLATE", "minecraft:iron_sword"),
         "max_stack_size": 1,
         "rarity": gear["rarity"],
-        "components": {
-            "minecraft:max_damage": gear["durability"],
-            "minecraft:enchantable": {"value": 14},
-            **own,
-        },
+        # A line takes one away by having None for it.
+        "components": {name: value for name, value in components.items() if value is not None},
     }
 
 
@@ -273,6 +273,7 @@ def lang():
         names[f"{MOD}.research.{node}.desc"] = about
     for line in LINES:
         names.update({f"{MOD}.{key}": text for key, text in line.LANG.items()})
+        names.update(getattr(line, "NAMES", {}))
     names.update({
         f"{MOD}.research.tree.0": "Main",
         f"block.{MOD}.patch_bay": "Patch Bay",

@@ -108,6 +108,19 @@ pub const NODES: &[Node] = &[
     Node { id: "reboots", tree: 4, col: 5, row: 1, data_kb: 4096, cycles: 3000000, requires: &["dual_boots", "state_of_the_art"], icon: "reboots", unlocks: &["reboots"], arrives: "" },
     Node { id: "restore_point", tree: 4, col: 6, row: 0, data_kb: 5120, cycles: 3500000, requires: &["reboots"], icon: "minecraft:ender_pearl", unlocks: &["restore_point"], arrives: "" },
     Node { id: "safe_mode", tree: 4, col: 6, row: 2, data_kb: 6144, cycles: 4000000, requires: &["reboots"], icon: "minecraft:golden_apple", unlocks: &["safe_mode"], arrives: "" },
+    Node { id: "num_pad", tree: 5, col: 0, row: 1, data_kb: 64, cycles: 120000, requires: &["switchblade"], icon: "num_pad", unlocks: &["num_pad", "keycap_shift", "keycap_caps_lock"], arrives: "" },
+    Node { id: "double_shot", tree: 5, col: 1, row: 0, data_kb: 48, cycles: 100000, requires: &["num_pad"], icon: "minecraft:arrow", unlocks: &["double_shot"], arrives: "" },
+    Node { id: "page_up", tree: 5, col: 1, row: 2, data_kb: 64, cycles: 140000, requires: &["num_pad"], icon: "keycap_page_up", unlocks: &["keycap_page_up", "keycap_esc"], arrives: "" },
+    Node { id: "home_key", tree: 5, col: 1, row: 3, data_kb: 64, cycles: 140000, requires: &["num_pad"], icon: "keycap_home", unlocks: &["keycap_home"], arrives: "" },
+    Node { id: "macro_pad", tree: 5, col: 2, row: 1, data_kb: 192, cycles: 480000, requires: &["num_pad", "flip_the_switch"], icon: "macro_pad", unlocks: &["macro_pad"], arrives: "" },
+    Node { id: "shortcut", tree: 5, col: 3, row: 0, data_kb: 192, cycles: 440000, requires: &["macro_pad"], icon: "minecraft:clock", unlocks: &["shortcut"], arrives: "" },
+    Node { id: "key_combo", tree: 5, col: 3, row: 2, data_kb: 192, cycles: 440000, requires: &["macro_pad"], icon: "minecraft:comparator", unlocks: &["key_combo"], arrives: "" },
+    Node { id: "pause_key", tree: 5, col: 3, row: 3, data_kb: 192, cycles: 440000, requires: &["macro_pad"], icon: "keycap_pause", unlocks: &["keycap_pause", "keycap_alt_tab"], arrives: "" },
+    Node { id: "anti_ghosting", tree: 5, col: 4, row: 0, data_kb: 256, cycles: 600000, requires: &["macro_pad"], icon: "minecraft:phantom_membrane", unlocks: &["anti_ghosting"], arrives: "" },
+    Node { id: "n_key_rollover", tree: 5, col: 4, row: 2, data_kb: 384, cycles: 800000, requires: &["macro_pad"], icon: "minecraft:redstone_torch", unlocks: &["n_key_rollover"], arrives: "" },
+    Node { id: "undo_key", tree: 5, col: 4, row: 3, data_kb: 512, cycles: 1000000, requires: &["macro_pad"], icon: "keycap_ctrl_z", unlocks: &["keycap_ctrl_z", "keycap_print_screen"], arrives: "" },
+    Node { id: "mechanical_keyboard", tree: 5, col: 5, row: 1, data_kb: 4096, cycles: 3000000, requires: &["macro_pad", "state_of_the_art"], icon: "mechanical_keyboard", unlocks: &["mechanical_keyboard"], arrives: "" },
+    Node { id: "key_repeat", tree: 5, col: 6, row: 1, data_kb: 5120, cycles: 3500000, requires: &["mechanical_keyboard"], icon: "minecraft:repeater", unlocks: &["key_repeat"], arrives: "" },
 ];
 
 /// Every item the research-locked recipes name, so their crafting kind can match them.

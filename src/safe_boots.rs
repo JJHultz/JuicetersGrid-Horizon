@@ -295,14 +295,7 @@ pub fn moved(host: &mut dyn ServerHost, player: PlayerRef, did: i32) {
     });
     if did == JUMPED {
         sound(host, player, "minecraft:entity.breeze.jump", 0.35, 1.5);
-        puff(host, player, gear_item::Puff::Cloud, 8);
-    }
-}
-
-fn puff(host: &mut dyn ServerHost, player: PlayerRef, what: gear_item::Puff, n: i32) {
-    if let (Some(level), Some(at)) = (player.level(&*host), player.entity().position(&*host)) {
-        let tall = if matches!(what, gear_item::Puff::Portal) { 0.6 } else { 0.05 };
-        gear_item::particles(host, level, what, [at[0], at[1] + tall, at[2]], [0.2, tall, 0.2], 0.02, n);
+        gear_item::puff(host, player, gear_item::Puff::Cloud, 8);
     }
 }
 
@@ -534,7 +527,7 @@ fn bring_back(host: &mut dyn ServerHost, player: PlayerRef, died: bool) {
         }
     }
     sound(host, player, "minecraft:entity.enderman.teleport", 0.7, 0.7);
-    puff(host, player, gear_item::Puff::Portal, 30);
+    gear_item::puff(host, player, gear_item::Puff::Portal, 30);
     if let Some(spot) = &spot {
         if body.is_passenger(&*host) == Some(true) {
             body.stop_riding(host);
@@ -543,7 +536,7 @@ fn bring_back(host: &mut dyn ServerHost, player: PlayerRef, died: bool) {
     }
     player.set_velocity(host, [0.0; 3]);
     body.reset_fall_distance(host);
-    puff(host, player, gear_item::Puff::Portal, 30);
+    gear_item::puff(host, player, gear_item::Puff::Portal, 30);
     if died {
         sound(host, player, "minecraft:item.totem.use", 0.5, 1.4);
         say(host, player, "restarted", vec![], "green");
@@ -553,7 +546,7 @@ fn bring_back(host: &mut dyn ServerHost, player: PlayerRef, died: bool) {
 }
 
 /// The player's bed or anchor, or where the world begins.
-fn home(host: &dyn ServerHost, player: PlayerRef) -> Option<Spot> {
+pub fn home(host: &dyn ServerHost, player: PlayerRef) -> Option<Spot> {
     let on = |[x, y, z]: [i32; 3], up: f64| [f64::from(x) + 0.5, f64::from(y) + up, f64::from(z) + 0.5];
     if let Some(Some(bed)) = player.respawn_config(host) {
         let pos = bed.position.pos();

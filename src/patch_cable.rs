@@ -287,7 +287,7 @@ pub fn strike(host: &mut dyn ServerHost, level: LevelRef, player: PlayerRef, tar
             }
         }
         if powered && g.has(gear::DARK_FIBER) {
-            blind(host, c.e, player);
+            blind(host, c.e, player, BLIND_TICKS);
         }
         if powered && g.has(gear::UNPLUGGED) {
             unplug(host, level, player, c, now);
@@ -444,14 +444,14 @@ fn fetch(host: &mut dyn ServerHost, near: &[EntityRef], eye: P, look: P, reach: 
     }
 }
 
-/// Dark Fiber: `e` forgets the player and can't find them again for a while.
-fn blind(host: &mut dyn ServerHost, e: EntityRef, player: PlayerRef) {
+/// Dark Fiber, and the Pause keycap: `e` forgets the player and can't find them again for `ticks`.
+pub fn blind(host: &mut dyn ServerHost, e: EntityRef, player: PlayerRef, ticks: i64) {
     let Some(mob) = host.mob(e) else {
         return;
     };
-    let until = now() + BLIND_TICKS;
+    let until = now() + ticks;
     let mut all = BLIND.lock().unwrap_or_else(|e| e.into_inner());
-    all.retain(|(id, who, at)| *at > until - BLIND_TICKS && (*id, *who) != (e.id(), player.uuid()));
+    all.retain(|(id, who, at)| *at > now() && (*id, *who) != (e.id(), player.uuid()));
     all.push((e.id(), player.uuid(), until));
     drop(all);
     mob.set_target(host, None);

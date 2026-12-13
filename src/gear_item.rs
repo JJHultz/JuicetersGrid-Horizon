@@ -24,7 +24,7 @@ use mod_api::{ParticleKey, ParticleOptions,
 };
 
 use crate::gear::{self, Gear, Kind, Line};
-use crate::{microkernel, patch_cable, safe_boots, switchblade};
+use crate::{microkernel, num_pad, patch_cable, safe_boots, switchblade};
 use crate::util::{self, MOD};
 
 static KEYS: OnceLock<Vec<(ItemKey, Kind)>> = OnceLock::new();
@@ -45,7 +45,7 @@ pub const KEY_PANEL: &str = "gear_panel";
 
 pub fn register(registrar: &mut dyn Registrar) {
     // In the order of `Puff`.
-    let _ = PARTICLES.set(["cloud", "crit", "portal"].map(|name| registrar.particle_key(&format!("minecraft:{name}"))));
+    let _ = PARTICLES.set(["cloud", "crit", "portal", "gust", "snowflake"].map(|name| registrar.particle_key(&format!("minecraft:{name}"))));
     let keys: Vec<(ItemKey, Kind)> =
         Kind::all().map(|k| (registrar.item_key(&format!("{MOD}:{}", k.version().item)), k)).collect();
     for (key, _) in &keys {
@@ -178,6 +178,30 @@ pub fn change(host: &mut dyn ServerHost, player: PlayerRef, line: Line, change: 
     player.update_inventory_slot(host, slot, stack).is_ok()
 }
 
+/// Wears the piece of `line` that `player` uses, wherever it is. It stops one short of breaking ([`GearPart`]).
+pub fn wear(host: &mut dyn ServerHost, player: PlayerRef, line: Line, n: i32) {
+    let Some(slot) = slot_of(&*host, player, line) else {
+        return;
+    };
+    let held = match slot {
+        OFF_HAND => Some(EquipmentSlot::OffHand),
+        _ if player.selected_slot(&*host).is_some_and(|i| i as u32 == slot) => Some(EquipmentSlot::MainHand),
+        _ => None,
+    };
+    if let Some(living) = host.living(player.entity())
+        && let Some(hand) = held
+    {
+        living.hurt_and_break(host, hand, n);
+    } else if player.is_creative(&*host) != Some(true)
+        && let Some((_, mut stack)) = player.inventory_slots(&*host).unwrap_or_default().into_iter().find(|(i, _)| *i == slot)
+        && let Some(kind) = kind_in(&stack)
+    {
+        let most = kind.version().durability - 1;
+        stack.set_damage((stack.damage() + n.max(0) as u32).min(most));
+        let _ = player.update_inventory_slot(host, slot, stack);
+    }
+}
+
 pub fn sound(host: &mut dyn ServerHost, player: PlayerRef, name: &str, volume: f32, pitch: f32) {
     if let (Some(level), Some(at)) = (player.level(&*host), player.entity().position(&*host)) {
         level.play_sound(host, name, at, SoundSource::Players, volume, pitch);
@@ -190,9 +214,19 @@ pub enum Puff {
     Cloud,
     Crit,
     Portal,
+    Gust,
+    Snowflake,
 }
 
-static PARTICLES: OnceLock<[ParticleKey; 3]> = OnceLock::new();
+static PARTICLES: OnceLock<[ParticleKey; 5]> = OnceLock::new();
+
+/// `n` of a particle around a player: their whole body, or just the feet for a cloud.
+pub fn puff(host: &mut dyn ServerHost, player: PlayerRef, what: Puff, n: i32) {
+    if let (Some(level), Some(at)) = (player.level(&*host), player.entity().position(&*host)) {
+        let tall = if matches!(what, Puff::Cloud) { 0.05 } else { 0.6 };
+        particles(host, level, what, [at[0], at[1] + tall, at[2]], [0.2, tall, 0.2], 0.02, n);
+    }
+}
 
 /// `n` of a particle around `at`.
 pub fn particles(host: &mut dyn ServerHost, level: LevelRef, puff: Puff, at: [f64; 3], spread: [f64; 3], speed: f64, n: i32) {
@@ -286,6 +320,7 @@ fn on_action(value: Action, cx: &mut dyn IPayloadContext) -> Result<(), String> 
 
 pub fn act(host: &mut dyn ServerHost, player: PlayerRef, line: Line, action: i32, value: i32, name: &str) {
     match action {
+        _ if line == Line::NumPad && action != OVERCLOCK => num_pad::act(host, player, action, value, name),
         FOLD => fold(host, player, line, u8::try_from(value - 1).ok()),
         BURST => burst(host, player, line),
         SECOND if line == Line::Switchblade => crate::detached::start(player),
@@ -663,6 +698,7 @@ pub fn tick(host: &mut dyn ServerHost, level: LevelRef) {
         settle(host, player, line, &whats, now);
     }
     crate::detached::tick(host, level, now);
+    num_pad::tick(host, level);
 }
 
 fn settle(host: &mut dyn ServerHost, player: PlayerRef, line: Line, whats: &[What], now: i64) {
@@ -731,6 +767,7 @@ pub fn forget_all() {
     crate::detached::forget_all();
     patch_cable::forget_all();
     safe_boots::forget_all();
+    num_pad::forget_all();
 }
 
 // --- what the stack alone decides ------------------------------------------------------------------------
@@ -788,8 +825,8 @@ pub fn enchantments(event: &mut GetEnchantmentLevelEvent<'_>) {
 pub struct GearPart;
 
 const GREEN: u32 = 0xFF55FF55;
-const AQUA: u32 = 0xFF55FFFF;
-const GRAY: u32 = 0xFFAAAAAA;
+pub const AQUA: u32 = 0xFF55FFFF;
+pub const GRAY: u32 = 0xFFAAAAAA;
 const GOLD: u32 = 0xFFFFAA00;
 const RED: u32 = 0xFFFF5555;
 
@@ -884,6 +921,7 @@ fn describe(host: &dyn ClientHost, held: &Held) -> Vec<(Text, u32)> {
         lines.push((tr("habit", vec![habit_name(habit)]), AQUA));
     }
     lines.push((tr(&format!("how.{}", k.line.id()), vec![key(KEY_FOLD)]), GRAY));
+    lines.extend(num_pad::lines(g).into_iter().map(|line| (line, AQUA)));
     if k.line == Line::SafeBoots && k.v >= 3 {
         lines.push((safe_boots::spot_text(g), GRAY));
     }
@@ -934,7 +972,8 @@ fn used(host: HostSide, hand: Hand, player: u128, at: Option<At>) -> Option<Inte
                 Line::Switchblade => switchblade::used(host, player, &held),
                 Line::Microkernel => microkernel::used(host, player, &held, at),
                 Line::PatchCable => patch_cable::used(host, player, &held),
-                _ => None,
+                Line::NumPad => num_pad::used(host, player, &held),
+                Line::SafeBoots => None,
             }
         }
         HostSide::Client(host) => {
@@ -949,7 +988,8 @@ fn used(host: HostSide, hand: Hand, player: u128, at: Option<At>) -> Option<Inte
                 Line::Switchblade => switchblade::can_lunge(&held, now).then_some(InteractionResult::Consume),
                 Line::Microkernel => microkernel::would(&*host, me, &held, at).then_some(InteractionResult::Success),
                 Line::PatchCable => patch_cable::can_link(&*host, me, &held).then_some(InteractionResult::Consume),
-                _ => None,
+                Line::NumPad => Some(InteractionResult::Consume),
+                Line::SafeBoots => None,
             }
         }
     }
@@ -1200,7 +1240,7 @@ pub fn run(
     let Some(player) = player else {
         return hold;
     };
-    let Some(line) = held(&*host, player).or_else(|| carried(&*host, player, Line::SafeBoots)).map(|h| h.kind.line) else {
+    let Some(line) = held(&*host, player).or_else(|| carried(&*host, player, Line::SafeBoots)).or_else(|| carried(&*host, player, Line::NumPad)).map(|h| h.kind.line) else {
         return hold;
     };
     let mut problem = None;
@@ -1233,6 +1273,13 @@ pub fn run(
                         None => problem = Some(format!("{name} doesn't fit.")),
                     }
                 }
+                ("practise", name) if line == Line::NumPad => {
+                    let named = |cap: &&mut gear::Cap| cap.id == format!("keycap_{name}");
+                    match g.caps.iter_mut().flatten().find(named) {
+                        Some(cap) => cap.uses += value,
+                        None => problem = Some(format!("No {name} keycap in it.")),
+                    }
+                }
                 ("practise", name) => {
                     g.practise(&format!("{}:minecraft:{name}", kit.unwrap_or("block")), value);
                 }
@@ -1251,7 +1298,7 @@ pub fn run(
     Some(Text::literal(problem.unwrap_or_else(|| {
         format!(
             "v{} {shape} | wear {}/{} | {}/{} FE | heat {:.0}{} cooling {:.1}/s | overclock {} (counts {}) | damage {} speed {:.2} | \
-             mode {} loot {} manual {} | parts {:?} | patches {} | turbo {} detached {} | counts {:?} | habits {:?}",
+             mode {} loot {} manual {} | parts {:?} | patches {} | turbo {} detached {} | counts {:?} | habits {:?} | caps {:?}",
             g.version_text(k),
             held.stack.damage(),
             k.version().durability,
@@ -1273,6 +1320,7 @@ pub fn run(
             g.detached,
             g.counts,
             g.habits(),
+            g.caps.iter().flatten().map(|cap| (&cap.id[7..], cap.uses, cap.ready.map(|at| (at - now).max(0)))).collect::<Vec<_>>(),
         )
     })))
 }

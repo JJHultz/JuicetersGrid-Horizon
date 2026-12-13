@@ -1077,7 +1077,14 @@ mod tests {
             for id in ids {
                 assert!(by_id(id).is_some_and(|n| n.tree == tree), "{id}");
             }
-            assert_eq!(nodes().iter().filter(|n| n.tree == tree).count(), 3 + line.patches().len(), "{line:?}");
+            // The Num Pad has four more, which unlock nothing but keycaps.
+            let keycaps = |n: &&Node| n.unlocks.iter().all(|id| id.starts_with("keycap_"));
+            let others = nodes().iter().filter(|n| n.tree == tree).filter(|n| !keycaps(n)).count();
+            assert_eq!(others, 3 + line.patches().len(), "{line:?}");
+        }
+        // Every keycap can be researched, once.
+        for key in &crate::num_pad::KEYS {
+            assert_eq!(nodes().iter().filter(|n| n.unlocks.contains(&key.id)).count(), 1, "{}", key.id);
         }
         assert_eq!(nodes()[0].id, ROOT);
         for (i, n) in nodes().iter().enumerate() {

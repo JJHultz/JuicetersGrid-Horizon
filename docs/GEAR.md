@@ -115,14 +115,15 @@ Their habits are grounds: after 500 steps on a kind of block, they're 10% faster
 
 ## The Num Pad, in full
 
-It works from anywhere in your inventory. The number pad's keys fire its keycaps, or hold it and right click. Fit
-keycaps on its own screen (K).
+It works from anywhere in your inventory. The number pad's keys fire its keycaps, or hold it and right click (crouch and
+right click picks the next keycap). Fit keycaps on its page of the Gear Panel (K). The corner of the view shows which are
+ready.
 
 | Version | What you get |
 |---|---|
 | **v1.0 Num Pad** | Made from stone buttons, Copper Wire and Microchips. Holds 3 keycaps. |
 | v1.1 Double Shot | Keycaps level up twice as fast. |
-| **v2.0 Macro Pad** | Powered. Holds 6. Overclocking shortens every cooldown. |
+| **v2.0 Macro Pad** | Powered. Holds 6. Each overclock step makes cooldowns 10% shorter. |
 | *Fork: Shortcut* | Cooldowns are 30% shorter. |
 | *Fork: Key Combo* | Pick a keycap that fires along with any other. |
 | v2.1 Anti-Ghosting | For a second after each keycap, nothing can hit you. |
@@ -131,7 +132,7 @@ keycaps on its own screen (K).
 | v3.1 Key Repeat | Every keycap can fire twice before it has to cool down. |
 
 **Keycaps** are crafted one at a time and level up to 5 as you use them. A better level means a shorter cooldown, and
-more range where that makes sense.
+more range where that makes sense. A keycap keeps its level when you take it out.
 
 | Keycap | What it does |
 |---|---|

@@ -1,0 +1,1 @@
+{"model":{"type":"minecraft:special","base":"juicetersgrid:item/gear/num_pad_1_base","model":{"type":"juicetersgrid:gear_body","parts":["num_pad_1_case","num_pad_1_keys","num_pad_1_lights"],"lean":0}}}

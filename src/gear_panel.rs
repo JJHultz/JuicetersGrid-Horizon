@@ -12,22 +12,23 @@ use mod_api::{
 
 use crate::gear::{self, Gear, Kind, Line};
 use crate::gear_item::{self, Held};
+use crate::num_pad_panel;
 use crate::server_rack::tr;
 use crate::util::{self, MOD, crt, inside, tab_rect};
 
 const W: f32 = 222.0;
 const H: f32 = 176.0;
-const CRT: [f32; 4] = [8.0, 17.0, 206.0, 151.0];
+pub const CRT: [f32; 4] = [8.0, 17.0, 206.0, 151.0];
 /// Where the rows' choices start, and how tall each is.
 const CHOICE_X: f32 = CRT[0] + 64.0;
-const CHOICE_H: f32 = 11.0;
+pub const CHOICE_H: f32 = 11.0;
 const DIAL: f32 = 20.0;
 const CHOICE: f32 = 45.0;
 
-const FACE: u32 = 0xFF14261A;
-const FACE_OVER: u32 = 0xFF1C3A24;
-const FACE_ON: u32 = 0xFF2A6B3C;
-const LINE: u32 = 0xFF1F4A2A;
+pub const FACE: u32 = 0xFF14261A;
+pub const FACE_OVER: u32 = 0xFF1C3A24;
+pub const FACE_ON: u32 = 0xFF2A6B3C;
+pub const LINE: u32 = 0xFF1F4A2A;
 
 static OPEN: AtomicBool = AtomicBool::new(false);
 /// Its key was pressed while it was open: the next client tick closes it.
@@ -318,12 +319,12 @@ fn pressed(g: &Gear, k: Kind, at: [f32; 2]) -> Option<(i32, i32)> {
 
 // --- drawing ---------------------------------------------------------------------------------------------
 
-fn say(host: &dyn ClientHost, name: &str, args: &[String]) -> String {
+pub fn say(host: &dyn ClientHost, name: &str, args: &[String]) -> String {
     tr(host, &format!("{MOD}.gear_panel.{name}"), args).to_uppercase()
 }
 
 /// A CRT button with a word on it.
-fn button(host: &dyn ClientHost, draw: &mut dyn DrawContext, name: &str, rect: [f32; 4], mouse: [f32; 2], on: bool) {
+pub fn button(host: &dyn ClientHost, draw: &mut dyn DrawContext, name: &str, rect: [f32; 4], mouse: [f32; 2], on: bool) {
     let label = if name.len() == 1 { name.to_owned() } else { say(host, name, &[]) };
     let face = match () {
         _ if on => FACE_ON,
@@ -336,7 +337,7 @@ fn button(host: &dyn ClientHost, draw: &mut dyn DrawContext, name: &str, rect: [
     util::crt_line(draw, &label, at, if on { crt::BRIGHT } else { crt::GREEN });
 }
 
-fn clock(host: &dyn ClientHost) -> i64 {
+pub fn clock(host: &dyn ClientHost) -> i64 {
     host.clock().map_or(0, |c| c.game_time)
 }
 
@@ -422,12 +423,17 @@ pub fn render(host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
             let args = match k.line {
                 Line::PatchCable => vec![cooldown],
                 Line::SafeBoots => vec![step * 0.05],
+                Line::NumPad => vec![cooldown],
                 _ => vec![mining, cooldown],
             };
             let args: Vec<String> = args.iter().map(|n| format!("{:.0}", n * 100.0)).collect();
             say(host, &format!("clocked.{}", k.line.id()), &args)
         };
         util::crt_line(draw, &what, [x, oy + row_y(0) + CHOICE_H + 2.0], crt::DIM);
+    }
+
+    if k.line == Line::NumPad {
+        return num_pad_panel::draw(host, draw, &held, [ox, oy], mouse);
     }
 
     // What it has learned.
@@ -509,6 +515,9 @@ pub fn mouse_pressed(host: &dyn ClientHost, event: &mut ScreenMouseButtonPressed
     }
     if inside(at, junk_button()) && gear_item::dial_open(&held.gear, held.kind, gear_item::JUNK) {
         JUNK_PAGE.store(true, Ordering::Relaxed);
+        return Flow::Cancel;
+    }
+    if held.kind.line == Line::NumPad && num_pad_panel::pressed(host, &held, at) {
         return Flow::Cancel;
     }
     if let Some((action, value)) = pressed(&held.gear, held.kind, [mx - ox, my - oy]) {

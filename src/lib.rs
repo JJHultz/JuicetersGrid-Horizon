@@ -17,6 +17,7 @@
 //! - [`switchblade`], [`detached`]: the Switchblade line;
 //! - [`microkernel`]: the Microkernel line;
 //! - [`patch_cable`]: the Patch Cable line, and the cables drawn in the world;
+//! - [`num_pad`], [`num_pad_panel`]: the Num Pad line: its keycaps, and their page of the Gear Panel;
 //! - [`safe_boots`]: the Safe Boots line: the wearer's moves, and what protects them;
 //! - [`blocks`]: facing on placement, the two-block-tall racks, part tooltips and slot rules.
 
@@ -33,6 +34,8 @@ mod grid;
 mod json;
 mod microkernel;
 mod modules;
+mod num_pad;
+mod num_pad_panel;
 mod patch_bay;
 mod patch_cable;
 mod power;
@@ -59,7 +62,7 @@ use mod_api::{
     AttackEntityEvent, BreakBlockEvent, GetEnchantmentLevelEvent, ItemAttributeModifierEvent, ItemModelRangePropertyEvent,
     LevelRandomHost, LivingDeathEvent, LivingIncomingDamageEvent, PlayerBreakSpeedEvent, PlayerDestroyedBlockEvent,
     RegisterRangeSelectItemModelPropertyEvent, RegisterSpecialModelRendererEvent, SweepAttackEvent,
-    LivingSpeedEvent, MovementInputEvent, PlayerTickPostEvent,
+    EntityJoinLevelEvent, LivingSpeedEvent, MovementInputEvent, PlayerTickPostEvent,
     Host, LeftClickEmptyEvent, LivingChangeTargetEvent, SubmitCustomGeometryEvent,
 };
 
@@ -192,6 +195,7 @@ impl Hooks for Mod {
         switchblade::register(registrar);
         microkernel::register(registrar);
         patch_cable::register(registrar);
+        num_pad::register(registrar);
 
         server_rack::set_keys(server_rack::Keys {
             parts: part_items,
@@ -251,7 +255,7 @@ impl Hooks for Mod {
     }
 
     fn living_incoming_damage(&self, _level: &mut dyn LevelRandomHost, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
-        if safe_boots::incoming_damage(event) == Flow::Cancel {
+        if num_pad::shielded(event) || safe_boots::incoming_damage(event) == Flow::Cancel {
             return Flow::Cancel;
         }
         gear_item::incoming_damage(event);
@@ -260,7 +264,14 @@ impl Hooks for Mod {
 
     /// Dark Fiber: a mob it hit can't find its player.
     fn living_change_target(&self, host: &dyn Host, event: &mut LivingChangeTargetEvent<'_>) -> Flow {
+        if num_pad::change_target(event) == Flow::Cancel {
+            return Flow::Cancel;
+        }
         patch_cable::change_target(host, event)
+    }
+
+    fn entity_join_level(&self, host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
+        num_pad::joined(&*host, event)
     }
 
     fn submit_custom_geometry(&self, host: &dyn ClientHost, event: &mut SubmitCustomGeometryEvent<'_>) {
@@ -276,6 +287,7 @@ impl Hooks for Mod {
             return Flow::Cancel;
         }
         gear_item::died(host, event);
+        num_pad::killed(host, event);
         Flow::Continue
     }
 
@@ -289,7 +301,10 @@ impl Hooks for Mod {
 
     fn player_tick_post(&self, host: HostSide, event: &mut PlayerTickPostEvent) {
         match host {
-            HostSide::Server(host) => safe_boots::server_tick(host, event.player),
+            HostSide::Server(host) => {
+                safe_boots::server_tick(host, event.player);
+                num_pad::server_tick(host, event.player);
+            }
             HostSide::Client(host) if host.local_player() == Some(event.player) => safe_boots::client_tick(host, event.player),
             HostSide::Client(_) => {}
         }
@@ -359,6 +374,7 @@ impl Hooks for Mod {
     /// Gear's heat, under the crosshair.
     fn gui_layer_post(&self, host: &dyn ClientHost, event: &mut GuiLayerPostEvent<'_>) {
         gear_panel::hud(host, event);
+        num_pad::hud(host, event);
     }
 
     fn screen_mouse_button_released_pre(
@@ -400,6 +416,7 @@ impl Hooks for Mod {
     fn component_types(&self, _context: &RegistrationContext, event: &mut ComponentTypesEvent<'_>) {
         event.types.push(data::STORED_KB.to_owned());
         event.types.push(gear::GEAR.to_owned());
+        event.types.push(num_pad::USES.to_owned());
     }
 
     fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
@@ -414,6 +431,7 @@ impl Hooks for Mod {
         research::client_tick(host);
         research_screen::client_tick(host);
         gear_item::client_tick(host);
+        num_pad::client_tick(host);
         gear_panel::client_tick(host);
     }
 
