@@ -1071,7 +1071,14 @@ mod tests {
     #[test]
     fn the_tree_hangs_together() {
         assert_eq!(nodes().iter().filter(|n| n.tree == 0).count(), 51);
-        assert_eq!(nodes().iter().filter(|n| n.tree == 1).count(), 13);
+        for (line, tree) in crate::gear::Line::ALL.iter().zip(1..).filter(|(l, _)| by_id(l.id()).is_some()) {
+            // A line's three versions and its patches, each with a node of its own id.
+            let ids = line.versions().iter().map(|v| v.item).chain(line.patches().map(|p| crate::gear::PATCHES[p].id));
+            for id in ids {
+                assert!(by_id(id).is_some_and(|n| n.tree == tree), "{id}");
+            }
+            assert_eq!(nodes().iter().filter(|n| n.tree == tree).count(), 3 + line.patches().len(), "{line:?}");
+        }
         assert_eq!(nodes()[0].id, ROOT);
         for (i, n) in nodes().iter().enumerate() {
             assert_eq!(n.index(), i);

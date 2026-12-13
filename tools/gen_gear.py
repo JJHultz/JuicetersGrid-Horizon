@@ -4,13 +4,15 @@ Called by tools/gen_content.py. The Switchblade is drawn here pixel by pixel, up
 blade segments, glowing edges, status lights), and each part becomes a model of thin boxes. The game poses the
 parts from code (src/switchblade.rs), which is what folds it.
 """
-import json
-import math
 import os
 
 from PIL import Image
 
-MOD = "juicetersgrid"
+import gear_microkernel
+from gear_draw import BOTTOM, MOD, beige_panel, folding_item, in_hand, mirror, part, save_part, write_json
+
+# Every line of gear but the Switchblade has a file of its own: its items (GEAR), patches, research, words and art.
+LINES = [gear_microkernel]
 
 # --- the gear this port adds -----------------------------------------------------------------------------
 
@@ -20,7 +22,8 @@ SWITCHBLADES = [
     {"id": "managed_switchblade", "name": "Managed Switchblade", "durability": 1400, "rarity": "uncommon"},
     {"id": "core_switchblade", "name": "Core Switchblade", "durability": 2600, "rarity": "rare"},
 ]
-GEAR_ITEMS = [g["id"] for g in SWITCHBLADES]
+GEAR = [*SWITCHBLADES, *(g for line in LINES for g in line.GEAR)]
+GEAR_ITEMS = [g["id"] for g in GEAR]
 
 # Patch id (its research node's) -> its English name and what it does, as src/gear.rs orders them.
 PATCHES = {
@@ -35,6 +38,8 @@ PATCHES = {
     "regenerative_hinges": ("Regenerative Hinges", "Folding and finishing off mobs put charge back."),
     "detached_process": ("Detached Process", "The blades fly off to fight or mine for ten seconds."),
 }
+for line in LINES:
+    PATCHES.update(line.PATCHES)
 
 # The gear research tab: (id, column, row, KB, cycles, needs, icon, what it unlocks, title, what it's about).
 # Version 1's patches, then version 2's forks and patches, hang off the line from one version to the next.
@@ -69,17 +74,13 @@ NODES = [
      "Split Personality", "Both blades fly off and fight or mine beside you for ten seconds."),
 ]
 
-# A pixel of the drawings is half a model unit (1/32 block), on a canvas this many pixels square.
-CANVAS = 48
-UNIT = 0.5
-MID = CANVAS // 2
+# The research tabs after the main one: the Switchblade's, then each line's.
+TREES = [NODES, *(line.NODES for line in LINES)]
+
 # Rows from the bottom of the canvas: the sword is 40 pixels tall.
-BOTTOM = 4
 HINGE = BOTTOM + 32
 BLADE = 20
 SPLIT = 10
-# How many poses the fold has, closed and open included.
-FRAMES = 17
 
 STYLES = [
     {   # Terminal era: beige plastic, grey steel, green phosphor.
@@ -167,88 +168,13 @@ def lights(s):
     return px
 
 
-def mirror(px):
-    return {(-1 - x, y): c for (x, y), c in px.items()}
-
-
-def part(of, keep):
-    return {p: c for p, c in of.items() if keep(p)}
-
-
-def save_part(assets, name, px, depth, glow=False):
-    """One part: its texture, and a model with a thin box for every run of pixels in a row."""
-    image = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-    for (x, y), colour in px.items():
-        image.putpixel((x + MID, CANVAS - 1 - y), tuple(colour) + (255,))
-    texture = os.path.join(assets, "textures", "item", "gear", name + ".png")
-    os.makedirs(os.path.dirname(texture), exist_ok=True)
-    image.save(texture)
-
-    uv = 16 / CANVAS
-    elements = []
-    for y in sorted({y for _, y in px}):
-        xs = sorted(x for x, row in px if row == y)
-        runs = []
-        for x in xs:
-            if runs and runs[-1][1] == x - 1:
-                runs[-1][1] = x
-            else:
-                runs.append([x, x])
-        for a, b in runs:
-            u0, u1 = (a + MID) * uv, (b + 1 + MID) * uv
-            v0, v1 = (CANVAS - 1 - y) * uv, (CANVAS - y) * uv
-            near = lambda u: round(u, 4)
-            face = lambda box: {"uv": [near(n) for n in box], "texture": "#t", **({"tintindex": 0} if glow else {})}
-            faces = {
-                "south": face([u0, v0, u1, v1]),
-                "north": face([u1, v0, u0, v1]),
-                "west": face([u0, v0, u0 + uv, v1]),
-                "east": face([u1 - uv, v0, u1, v1]),
-            }
-            if any((x, y + 1) not in px for x in range(a, b + 1)):
-                faces["up"] = face([u0, v0, u1, v1])
-            if any((x, y - 1) not in px for x in range(a, b + 1)):
-                faces["down"] = face([u0, v0, u1, v1])
-            element = {
-                "from": [8 + a * UNIT, (y - BOTTOM - 20) * UNIT + 8, 8 - depth / 2],
-                "to": [8 + (b + 1) * UNIT, (y + 1 - BOTTOM - 20) * UNIT + 8, 8 + depth / 2],
-                "faces": faces,
-            }
-            if glow:
-                element["light_emission"] = 15
-                element["shade"] = False
-            elements.append(element)
-    path = f"{MOD}:item/gear/{name}"
-    write_json(os.path.join(assets, "models", "item", "gear", name + ".json"),
-               {"textures": {"t": path, "particle": path}, "elements": elements})
-
-
-def write_json(path, value):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(value, f, separators=(",", ":"), ensure_ascii=False)
-        f.write("\n")
-
-
-def display(open_):
-    """Where hands and slots hold it: the game's own places for a sword, and a smaller icon the wider it opens."""
-    icon = 0.92 - 0.24 * open_
-    return {
-        "gui": {"rotation": [0, 0, 0], "translation": [-1.6 * open_, -1.2 * open_, 0], "scale": [icon] * 3},
-        "ground": {"rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": [0.55] * 3},
-        "fixed": {"rotation": [0, 180, 0], "scale": [0.95] * 3},
-        "head": {"rotation": [0, 180, 0], "translation": [0, 13, 7], "scale": [1, 1, 1]},
-        "thirdperson_righthand": {"rotation": [0, -90, 55], "translation": [0, 4.4, 0.6], "scale": [0.95] * 3},
-        "thirdperson_lefthand": {"rotation": [0, 90, -55], "translation": [0, 4.4, 0.6], "scale": [0.95] * 3},
-        # Turned a little toward the player, so both blades show. The left hand's is its exact mirror image: the
-        # game negates the last two turns there, and the sword, which leans right, has to lean left first.
-        "firstperson_righthand": {"rotation": [0, -78, 22], "translation": [-0.4, 2.8, -2.2], "scale": [0.66] * 3},
-        "firstperson_lefthand": {"rotation": [0, -78, -68], "translation": [-0.4, 2.8, -2.2], "scale": [0.66] * 3},
-    }
-
-
 # Item models that aren't an item's own: what an item display shows.
 MODEL_ONLY = ["core_blade_r", "core_blade_l"]
+
+
+def switchblade_display(open_):
+    """A smaller icon the wider it opens."""
+    return in_hand(0.92 - 0.24 * open_, (-1.6 * open_, -1.2 * open_, 0))
 
 
 def detached_blades(assets):
@@ -277,19 +203,14 @@ def switchblade_art(assets):
             save_part(assets, f"{name}_root_glow_{side}", turn(part(glow, upper)), 0.82, glow=True)
             save_part(assets, f"{name}_end_glow_{side}", turn(part(glow, lower)), 0.72, glow=True)
 
-        entries = []
-        for frame in range(FRAMES):
-            open_ = frame / (FRAMES - 1)
-            base = f"switchblade_{version}_base_{frame}"
-            hilt_texture = f"{MOD}:item/gear/{name}_hilt"
-            write_json(os.path.join(assets, "models", "item", "gear", base + ".json"),
-                       {"gui_light": "front", "textures": {"particle": hilt_texture}, "display": display(open_)})
-            entries.append({"threshold": round((frame - 0.5) / (FRAMES - 1), 5) if frame else 0.0, "model": {
-                "type": "minecraft:special", "base": f"{MOD}:item/gear/{base}",
-                "model": {"type": f"{MOD}:switchblade", "version": version, "open": open_}}})
-        write_json(os.path.join(assets, "items", SWITCHBLADES[version - 1]["id"] + ".json"),
-                   {"model": {"type": "minecraft:range_dispatch", "property": f"{MOD}:fold",
-                              "entries": entries, "fallback": entries[0]["model"]}})
+        folding_item(assets, SWITCHBLADES[version - 1]["id"], name, version, "switchblade", switchblade_display,
+                     f"{name}_hilt")
+
+
+def gear_art(assets):
+    switchblade_art(assets)
+    for line in LINES:
+        line.draw(assets)
 
 
 def sword_tool(tier_speed=1.5):
@@ -300,34 +221,37 @@ def sword_tool(tier_speed=1.5):
 
 
 def item_file(gear):
+    """A line's items say what they're copied from and which components are their own; the Switchblade's are swords."""
+    line = next((line for line in LINES if gear in line.GEAR), None)
+    own = line.components() if line else {"minecraft:tool": sword_tool()}
     return {
-        "template": "minecraft:iron_sword",
+        "template": getattr(line, "TEMPLATE", "minecraft:iron_sword"),
         "max_stack_size": 1,
         "rarity": gear["rarity"],
         "components": {
             "minecraft:max_damage": gear["durability"],
-            "minecraft:tool": sword_tool(),
             "minecraft:enchantable": {"value": 14},
+            **own,
         },
     }
 
 
 def lang():
-    names = {f"item.{MOD}.{g['id']}": g["name"] for g in SWITCHBLADES}
+    names = {f"item.{MOD}.{g['id']}": g["name"] for g in GEAR}
     names.update({
         f"key.{MOD}.gear_fold": "Fold Gear",
-        f"key.{MOD}.gear_turbo": "Turbo Button",
-        f"key.{MOD}.gear_detach": "Detached Process",
+        f"key.{MOD}.gear_turbo": "Gear Boost (Turbo Button and others)",
+        f"key.{MOD}.gear_detach": "Gear Special (Detached Process and others)",
         f"key.{MOD}.gear_panel": "Gear Panel",
-        f"{MOD}.gear.turbo": "Turbo!",
-        f"{MOD}.gear.turbo_wait": "Turbo Button: ready in %s s",
+        f"{MOD}.gear.on.turbo_button": "Turbo!",
+        f"{MOD}.gear.wait": "%s: ready in %s s",
         f"{MOD}.gear.detach": "Blades detached",
-        f"{MOD}.gear.detach_wait": "Detached Process: ready in %s s",
         f"{MOD}.gear.no_charge": "Not enough charge",
         f"{MOD}.gear.overheated": "Overheated: half speed until it cools",
         f"{MOD}.gear.cooled": "Cooled down",
         f"{MOD}.gear.learned": "New habit: %s",
         f"{MOD}.gear.version": "Version %s, %s",
+        f"{MOD}.gear.version.plain": "Version %s",
         f"{MOD}.gear.open": "open",
         f"{MOD}.gear.closed": "closed",
         f"{MOD}.gear.worn_out": "Shut down: repair it at a Patch Bay",
@@ -337,15 +261,16 @@ def lang():
         f"{MOD}.gear.patch": "Patch: %s",
         f"{MOD}.gear.habit": "Habit: %s (+10%%)",
         f"{MOD}.gear.patch_key": "Patch: %s (%s)",
-        f"{MOD}.gear.how": "%s or crouch + use to fold",
+        f"{MOD}.gear.how.switchblade": "%s or crouch + use to fold",
         f"{MOD}.gear.panel": "%s for its settings",
     })
-    for node, *_, title, about in NODES:
+    for node, *_, title, about in (node for tree in TREES for node in tree):
         names[f"{MOD}.research.{node}.name"] = title
         names[f"{MOD}.research.{node}.desc"] = about
+    for line in LINES:
+        names.update({f"{MOD}.{key}": text for key, text in line.LANG.items()})
     names.update({
         f"{MOD}.research.tree.0": "Main",
-        f"{MOD}.research.tree.1": "Gear",
         f"block.{MOD}.patch_bay": "Patch Bay",
         f"container.{MOD}.patch_bay": "Patch Bay",
         f"{MOD}.patch_bay.gear": "Gear",
@@ -361,10 +286,10 @@ def lang():
         f"{MOD}.patch_bay.v2": "Needs V2",
         f"{MOD}.patch_bay.v3": "Needs V3",
         f"{MOD}.patch_bay.part.later": "Version 2 and up run on rack parts.",
-        f"{MOD}.patch_bay.part.cpu": "A CPU mines faster. Put one in the part slot.",
+        f"{MOD}.patch_bay.part.cpu": "A CPU speeds it up. Put one in the part slot.",
         f"{MOD}.patch_bay.part.power": "A PSU holds more charge. Put one in the part slot.",
         f"{MOD}.patch_bay.part.cooler": "A cooler sheds heat. Put one in the part slot.",
-        f"{MOD}.patch_bay.part.cpu.has": "Mines %s%% faster.",
+        f"{MOD}.patch_bay.part.cpu.has.switchblade": "Mines %s%% faster.",
         f"{MOD}.patch_bay.part.power.has": "Holds %s FE in all.",
         f"{MOD}.patch_bay.part.cooler.has": "Sheds %s heat a second in all.",
     })
@@ -373,9 +298,10 @@ def lang():
         "overclock": "Overclock", "mines": "Mines", "drops": "Drops", "folds": "Folds",
         "area": "3x3", "vein": "Vein", "single": "Single", "lossless": "Lossless", "lossy": "Lossy", "plain": "Plain",
         "itself": "By itself", "by_hand": "By hand", "stock": "Stock speed: no extra heat",
-        "clocked": "Mines +%s%%, cooldown -%s%%", "needs.v2": "Needs version 2",
+        "clocked.switchblade": "Mines +%s%%, cooldown -%s%%", "needs.v2": "Needs version 2",
         "needs.batch_job": "Needs Batch Job", "needs.lossless_lossy": "Needs Lossless / Lossy",
         "habits": "Habits", "habits.none": "It gets better at what you use it on most",
+        "habits.none.walk": "They get faster on what you walk on most",
     }.items()})
     for patch, (name, what) in PATCHES.items():
         names[f"{MOD}.gear.patch.{patch}"] = name
@@ -508,37 +434,6 @@ def patch_bay_shapes():
 SCREEN = (314, 192)
 
 
-def beige_panel(width, height):
-    """A screen's background in the beige of the fabricators', and what draws slots and CRTs on it."""
-    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-
-    def box(x, y, w, h, colour):
-        for j in range(y, y + h):
-            for i in range(x, x + w):
-                image.putpixel((i, j), colour + (255,))
-
-    box(0, 0, width, height, (0, 0, 0))
-    box(1, 1, width - 2, height - 2, (235, 225, 200))
-    box(3, 3, width - 4, height - 4, (181, 166, 132))
-    for y in range(3, height - 3):
-        for x in range(3, width - 3):
-            n = (x * 5 + y * 11 + x * y) % 5 - 2
-            image.putpixel((x, y), (216 + n, 203 + n, 171 + n, 255))
-
-    def hole(x, y):
-        box(x - 1, y - 1, 18, 18, (255, 255, 255))
-        box(x - 1, y - 1, 17, 17, (55, 55, 55))
-        box(x, y, 16, 16, (139, 139, 139))
-
-    def crt(x, y, w, h):
-        box(x - 1, y - 1, w + 2, h + 2, (139, 124, 92))
-        box(x, y, w, h, (26, 26, 20))
-        for j in range(y + 1, y + h - 1):
-            box(x + 1, j, w - 2, 1, (17, 26, 18) if j % 2 else (11, 20, 12))
-
-    return image, hole, crt
-
-
 def gear_panel_screen(assets):
     image, _, crt = beige_panel(222, 176)
     crt(8, 17, 206, 151)
@@ -562,9 +457,14 @@ def patch_bay_screen(assets):
 
 
 def item_tags():
-    """Enchanting and everything else that asks what kind of tool it is: it's a sword and a pickaxe."""
-    ids = [f"{MOD}:{g['id']}" for g in SWITCHBLADES]
-    return {"swords": ids, "pickaxes": ids}
+    """Enchanting and everything else that asks what kind of tool it is: a Switchblade is a sword and a pickaxe."""
+    tags = {"swords": [], "pickaxes": []}
+    for tag in tags:
+        tags[tag] = [f"{MOD}:{g['id']}" for g in SWITCHBLADES]
+    for line in LINES:
+        for tag in line.TAGS:
+            tags.setdefault(tag, []).extend(f"{MOD}:{g['id']}" for g in line.GEAR)
+    return tags
 
 
 if __name__ == "__main__":

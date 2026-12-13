@@ -13,11 +13,11 @@ use mod_api::{
 };
 
 use crate::content;
-use crate::gear::{self, Gear};
+use crate::gear::{self, Gear, Kind, Line};
+use crate::gear_item::{self, Held};
 use crate::grid::{self, Snapshot};
 use crate::research::{self, Research};
 use crate::server_rack::{facing_vec, prop, tr};
-use crate::switchblade::{self, Held};
 use crate::util::{self, MOD, Saved, crt, slot};
 
 pub const BLOCK: &str = "patch_bay";
@@ -42,7 +42,8 @@ const NO_POWER: i32 = 4;
 const KEY_ASKED: &str = "asked";
 const KEY_BANK: &str = "bank";
 const KEY_LOOK: &str = "look";
-const SYNC_VERSION: &str = "version";
+/// Which gear lies on the bench: its place in [`Kind::all`], from 1.
+const SYNC_KIND: &str = "kind";
 const SYNC_GEAR: &str = "gear";
 
 /// FE/t a piece of gear of version `v` is repaired with.
@@ -88,7 +89,7 @@ fn part_of(item: ItemKey) -> Option<(usize, &'static str, content::PartStats)> {
 
 fn may_hold(slot: usize, stack: &ItemStack) -> bool {
     match slot {
-        GEAR_SLOT => switchblade::version_in(stack).is_some(),
+        GEAR_SLOT => gear_item::kind_in(stack).is_some(),
         PART_SLOT => part_of(stack.item()).is_some(),
         _ => false,
     }
@@ -195,15 +196,15 @@ impl BlockEntityPart for PatchBayPart {
         let mut want = 0;
         let mut state = EMPTY;
         if let Some(h) = &mut held {
-            let v = h.version;
+            let k = h.kind;
             let wear = h.stack.damage();
             if now % APPLY_TICKS == 0 && bank > 0 {
-                let missing = i64::from(h.gear.capacity(v) - h.gear.charge).max(0);
+                let missing = i64::from(h.gear.capacity(k) - h.gear.charge).max(0);
                 let charge = bank.min(missing);
                 bank -= charge;
                 if charge > 0 {
                     h.gear.charge += charge as i32;
-                    gear::write(&mut h.stack, h.gear.clone(), v);
+                    gear::write(&mut h.stack, h.gear.clone(), k);
                 }
                 let mended = (bank / REPAIR_COST).min(i64::from(wear)) as u32;
                 if mended > 0 {
@@ -211,10 +212,10 @@ impl BlockEntityPart for PatchBayPart {
                     h.stack.set_damage(wear - mended);
                 }
             }
-            let charging = h.gear.charge < h.gear.capacity(v);
+            let charging = h.gear.charge < h.gear.capacity(k);
             let repairing = h.stack.damage() > 0;
-            want = if charging { i64::from(gear::version(v).charge_rate) } else { 0 }
-                + if repairing { repair_rate(v) } else { 0 };
+            want = if charging { i64::from(k.version().charge_rate) } else { 0 }
+                + if repairing { repair_rate(k.v) } else { 0 };
             state = match () {
                 _ if want == 0 => READY,
                 _ if asked > 0 && fraction <= 0.0 => NO_POWER,
@@ -230,7 +231,7 @@ impl BlockEntityPart for PatchBayPart {
         // What clients draw on the bench: sent again when it looks different.
         let look = held.as_ref().map_or(String::new(), |h| {
             let g = &h.gear;
-            format!("{} {} {} {} {}", h.version, g.open, g.hot, g.charge > 0, g.step(h.version))
+            format!("{:?} {} {} {} {}", h.kind, g.form, g.hot, g.charge > 0, g.step(h.kind))
         });
         if saved.string(KEY_LOOK).unwrap_or_default() != look {
             saved.set_string(KEY_LOOK, Some(&look));
@@ -252,8 +253,8 @@ impl BlockEntityPart for PatchBayPart {
     fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
         let mut out = Compound::new();
         let stack = event.entity.items.first().and_then(|s| s.as_ref());
-        let version = stack.and_then(switchblade::version_in).unwrap_or(0);
-        out.insert(SYNC_VERSION.into(), Tag::Int(i32::from(version)));
+        let kind = stack.and_then(gear_item::kind_in).and_then(|kind| Kind::all().position(|k| k == kind));
+        out.insert(SYNC_KIND.into(), Tag::Int(kind.map_or(0, |i| i as i32 + 1)));
         out.insert(SYNC_GEAR.into(), Tag::Compound(stack.and_then(|s| s.components()).map(|c| c.as_nbt().clone()).unwrap_or_default()));
         Some(out)
     }
@@ -261,10 +262,11 @@ impl BlockEntityPart for PatchBayPart {
     /// The gear, lying against the bench's panel.
     fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
         let nbt = Tag::Compound(event.entity.nbt.clone());
-        let (Some(Tag::Int(version @ 1..=3)), Some(Tag::Compound(patch))) = (nbt.get(SYNC_VERSION), nbt.get(SYNC_GEAR)) else {
+        let (Some(Tag::Int(at @ 1..)), Some(Tag::Compound(patch))) = (nbt.get(SYNC_KIND), nbt.get(SYNC_GEAR)) else {
             return;
         };
-        let Some(mut stack) = switchblade::item(*version as u8).and_then(|key| ItemStack::new(key, 1)) else {
+        let kind = Kind::all().nth(*at as usize - 1);
+        let Some(mut stack) = kind.and_then(gear_item::item).and_then(|key| ItemStack::new(key, 1)) else {
             return;
         };
         let _ = stack.apply_components(patch);
@@ -292,19 +294,19 @@ impl BlockEntityPart for PatchBayPart {
         let Some(mut held) = event.entity.items.first().cloned().flatten().and_then(Held::of) else {
             return;
         };
-        let v = held.version;
+        let k = held.kind;
         let done = match id {
             _ if (B_PATCH..B_PATCH + gear::PATCHES.len() as i32).contains(&id) => {
                 let patch = (id - B_PATCH) as usize;
                 let research = research::of(host, event.context.player);
-                let open = standing(&held.gear, v, patch, &research) == Standing::Open;
+                let open = k.line.patches().contains(&patch) && standing(&held.gear, k.v, patch, &research) == Standing::Open;
                 let paid = open && pay(host, player, patch);
                 if paid {
                     held.gear.fit(patch);
                 }
                 paid
             }
-            _ if (B_PART..B_PART + 3).contains(&id) && v >= 2 => {
+            _ if (B_PART..B_PART + 3).contains(&id) && k.v >= 2 => {
                 let place = (id - B_PART) as usize;
                 let spare = event.entity.items.get(PART_SLOT).cloned().flatten();
                 swap_part(&mut held, place, spare).is_some_and(|spare| {
@@ -317,8 +319,8 @@ impl BlockEntityPart for PatchBayPart {
         if !done {
             return;
         }
-        held.gear.charge = held.gear.charge.min(held.gear.capacity(v));
-        gear::write(&mut held.stack, held.gear, v);
+        held.gear.charge = held.gear.charge.min(held.gear.capacity(k));
+        gear::write(&mut held.stack, held.gear, k);
         event.entity.items[GEAR_SLOT] = Some(held.stack);
         let [x, y, z] = event.context.pos.map(|n| f64::from(n) + 0.5);
         if let Some(level) = util::level_now(host) {
@@ -371,7 +373,7 @@ fn swap_part(held: &mut Held, place: usize, spare: Option<ItemStack>) -> Option<
     match part_of(spare.item()) {
         // One part goes in; with more of them in the slot, there's nowhere to put the old one.
         Some((at, name, stats))
-            if at == place && stats.era <= gear::version(held.version).era && (spare.count() == 1 || old_stack.is_none()) =>
+            if at == place && stats.era <= held.kind.version().era && (spare.count() == 1 || old_stack.is_none()) =>
         {
             held.gear.parts[place] = name.to_owned();
             Some(if spare.count() > 1 { spare.shrink(1) } else { old_stack })
@@ -403,16 +405,27 @@ const LIST: [f32; 4] = [176.0, 17.0, 130.0, 167.0];
 const ROW: f32 = 9.0;
 const ROWS_Y: f32 = LIST[1] + 4.0;
 const PARTS: usize = 3;
+/// The most patches a line has: the list keeps room for them.
+const MOST_PATCHES: usize = 10;
 const FIT: [f32; 4] = [LIST[0] + LIST[2] - 40.0, LIST[1] + LIST[3] - 15.0, 37.0, 12.0];
 
 const B_PATCH: i32 = 100;
 const B_PART: i32 = 200;
 
-/// The row picked on this client: 0 to 2 the parts, then the patches.
+/// The row picked on this client: 0 to 2 the parts, then its line's patches.
 static PICKED: AtomicUsize = AtomicUsize::new(PARTS);
 
-fn picked() -> usize {
-    PICKED.load(Ordering::Relaxed).min(PARTS + gear::PATCHES.len() - 1)
+fn rows(line: Line) -> usize {
+    PARTS + line.patches().len()
+}
+
+fn picked(line: Line) -> usize {
+    PICKED.load(Ordering::Relaxed).min(rows(line) - 1)
+}
+
+/// The patch a row below the parts is for.
+fn patch_at(line: Line, row: usize) -> usize {
+    line.patches().start + row - PARTS
 }
 
 fn row_rect(row: usize) -> [f32; 4] {
@@ -436,13 +449,13 @@ fn shown(host: &dyn ClientHost) -> (Option<Held>, Option<ItemStack>) {
 
 /// What the button does for the picked row: its label, and whether it can be pressed.
 fn offer(host: &dyn ClientHost, held: &Held, spare: Option<&ItemStack>) -> Option<(&'static str, bool)> {
-    let row = picked();
+    let row = picked(held.kind.line);
     if row < PARTS {
-        if held.version < 2 {
+        if held.kind.v < 2 {
             return None;
         }
         let fits = spare.map(|s| {
-            part_of(s.item()).is_some_and(|(at, _, p)| at == row && p.era <= gear::version(held.version).era)
+            part_of(s.item()).is_some_and(|(at, _, p)| at == row && p.era <= held.kind.version().era)
                 && (s.count() == 1 || held.gear.parts[row].is_empty())
         });
         return match (fits, held.gear.parts[row].is_empty()) {
@@ -451,8 +464,8 @@ fn offer(host: &dyn ClientHost, held: &Held, spare: Option<&ItemStack>) -> Optio
             (None, true) => Some(("fit", false)),
         };
     }
-    let patch = row - PARTS;
-    if standing(&held.gear, held.version, patch, &research::client(host)) != Standing::Open {
+    let patch = patch_at(held.kind.line, row);
+    if standing(&held.gear, held.kind.v, patch, &research::client(host)) != Standing::Open {
         return None;
     }
     let me = host.local_player()?;
@@ -461,16 +474,16 @@ fn offer(host: &dyn ClientHost, held: &Held, spare: Option<&ItemStack>) -> Optio
 }
 
 fn click(host: &dyn ClientHost, at: [f32; 2]) -> Option<i32> {
-    for row in 0..PARTS + gear::PATCHES.len() {
-        if inside(at, row_rect(row)) {
-            PICKED.store(row, Ordering::Relaxed);
-            return None;
-        }
-    }
     let (held, spare) = shown(host);
-    let (_, ready) = offer(host, &held?, spare.as_ref())?;
-    let row = picked();
-    (ready && inside(at, FIT)).then(|| if row < PARTS { B_PART + row as i32 } else { B_PATCH + (row - PARTS) as i32 })
+    let held = held?;
+    let line = held.kind.line;
+    if let Some(row) = (0..rows(line)).find(|row| inside(at, row_rect(*row))) {
+        PICKED.store(row, Ordering::Relaxed);
+        return None;
+    }
+    let (_, ready) = offer(host, &held, spare.as_ref())?;
+    let row = picked(line);
+    (ready && inside(at, FIT)).then(|| if row < PARTS { B_PART + row as i32 } else { B_PATCH + patch_at(line, row) as i32 })
 }
 
 fn key(name: &str) -> String {
@@ -503,18 +516,18 @@ fn draw(host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
 
     // The gear itself, three times the size of a slot's, and how it's doing.
     draw.item_stack(&held.stack, [ox + VIEW[0] + 5.0, oy + VIEW[1] + 14.0], 48.0);
-    let (g, v) = (&held.gear, held.version);
+    let (g, k) = (&held.gear, held.kind);
     let x = ox + VIEW[0] + 60.0;
     let mut y = oy + VIEW[1] + 6.0;
     let mut line = |draw: &mut dyn mod_api::DrawContext, text: String, color: u32| {
         util::crt_line(draw, &text, [x, y], color);
         y += crt::LINE + 2.0;
     };
-    line(draw, format!("VERSION {}", g.version_text(v)), crt::BRIGHT);
-    let most = gear::version(v).durability;
+    line(draw, format!("VERSION {}", g.version_text(k)), crt::BRIGHT);
+    let most = k.version().durability;
     line(draw, format!("WEAR {}%", held.stack.damage() * 100 / most), if held.shut_down() { crt::RED } else { crt::GREEN });
-    if v >= 2 {
-        let capacity = g.capacity(v).max(1);
+    if k.v >= 2 {
+        let capacity = g.capacity(k).max(1);
         line(draw, format!("CHARGE {}%", i64::from(g.charge) * 100 / i64::from(capacity)), crt::GREEN);
         line(draw, format!("{}/{}", util::fe(i64::from(g.charge)), util::fe(i64::from(capacity))), crt::DIM);
     }
@@ -541,13 +554,14 @@ fn draw_list(
     let Some(held) = held else {
         return;
     };
-    let (g, v) = (&held.gear, held.version);
+    let (g, k) = (&held.gear, held.kind);
+    let (v, line) = (k.v, k.line);
     let research = research::client(host);
     let right = LIST[0] + LIST[2] - 5.0;
     let width = |draw: &dyn mod_api::DrawContext, s: &str| draw.text_width(s) * crt::SCALE;
-    for row in 0..PARTS + gear::PATCHES.len() {
+    for row in 0..rows(line) {
         let [x, y, w, h] = row_rect(row);
-        if row == picked() {
+        if row == picked(line) {
             draw.fill([ox + x, oy + y, w, h], 0xFF1C3A24);
         }
         let (name, status, color) = if row < PARTS {
@@ -559,7 +573,7 @@ fn draw_list(
                 _ => (kind.to_owned(), tr(host, &format!("item.{MOD}.{part}"), &[]).to_uppercase(), crt::GREEN),
             }
         } else {
-            let patch = row - PARTS;
+            let patch = patch_at(line, row);
             let name = tr(host, &format!("{MOD}.gear.patch.{}", gear::PATCHES[patch].id), &[]).to_uppercase();
             let (status, color) = match standing(g, v, patch, &research) {
                 Standing::Fitted => ("fitted", crt::BRIGHT),
@@ -577,14 +591,15 @@ fn draw_list(
     }
 
     // What the picked row does, what it costs, and the button.
-    let row = picked();
-    let [_, last, ..] = row_rect(PARTS + gear::PATCHES.len() - 1);
+    let row = picked(line);
+    // Under the longest list, whatever this line's is.
+    let [_, last, ..] = row_rect(PARTS + MOST_PATCHES - 1);
     let mut y = oy + last + ROW + 4.0;
     draw.fill([ox + LIST[0] + 3.0, y - 2.0, LIST[2] - 6.0, 1.0], 0xFF1F4A2A);
     let text = if row < PARTS {
-        part_text(host, g, v, row)
+        part_text(host, g, k, row)
     } else {
-        tr(host, &format!("{MOD}.gear.patch.{}.what", gear::PATCHES[row - PARTS].id), &[])
+        tr(host, &format!("{MOD}.gear.patch.{}.what", gear::PATCHES[patch_at(line, row)].id), &[])
     };
     for line in crate::research_screen::wrap_px(draw, &text.to_uppercase(), LIST[2] - 10.0, "", 2) {
         util::crt_line(draw, &line, [ox + LIST[0] + 5.0, y + 1.0], crt::GREEN);
@@ -600,7 +615,7 @@ fn draw_list(
     {
         let mine = host.local_player().and_then(|p| p.inventory(host)).unwrap_or_default();
         let mut x = ox + LIST[0] + 5.0;
-        for (item, n) in &keys.costs[row - PARTS] {
+        for (item, n) in &keys.costs[patch_at(line, row)] {
             draw.item(*item, [x, fit[1] - 1.0], 12.0);
             let color = if count(&mine, *item) >= *n { crt::GREEN } else { crt::RED };
             util::crt_line(draw, &format!("x{n}"), [x + 13.0, fit[1] + 4.0], color);
@@ -610,17 +625,17 @@ fn draw_list(
 }
 
 /// What the part in `place` gives, or what one there would do.
-fn part_text(host: &dyn ClientHost, g: &Gear, v: u8, place: usize) -> String {
+fn part_text(host: &dyn ClientHost, g: &Gear, k: Kind, place: usize) -> String {
     let say = |name: &str, args: &[String]| tr(host, &key(&format!("part.{name}")), args);
-    if v < 2 {
+    if k.v < 2 {
         return say("later", &[]);
     }
     if g.parts[place].is_empty() {
         return say(["cpu", "power", "cooler"][place], &[]);
     }
     match place {
-        0 => say("cpu.has", &[format!("{:.0}", g.cpu_bonus() * 100.0)]),
-        1 => say("power.has", &[util::fe(i64::from(g.capacity(v)))]),
+        0 => say(&format!("cpu.has.{}", k.line.id()), &[format!("{:.0}", g.cpu_bonus() * 100.0)]),
+        1 => say("power.has", &[util::fe(i64::from(g.capacity(k)))]),
         _ => say("cooler.has", &[format!("{:.1}", g.cooling())]),
     }
 }
@@ -637,7 +652,7 @@ mod tests {
 
     #[test]
     fn a_patch_needs_its_version_and_its_research() {
-        let g = Gear::fresh(1);
+        let g = Gear::fresh(Kind::new(Line::Switchblade, 1));
         let none = knows(&[]);
         let hinges = knows(&["oiled_hinges", "batch_job", "blade_server"]);
         assert_eq!(standing(&g, 1, gear::OILED_HINGES, &none), Standing::NeedsResearch);
@@ -645,7 +660,7 @@ mod tests {
         assert_eq!(standing(&g, 1, gear::BATCH_JOB, &hinges), Standing::NeedsVersion(2));
         assert_eq!(standing(&g, 2, gear::BATCH_JOB, &hinges), Standing::Open);
         assert_eq!(standing(&g, 3, gear::BATCH_JOB, &none), Standing::BuiltIn);
-        let mut g = Gear::fresh(2);
+        let mut g = Gear::fresh(Kind::new(Line::Switchblade, 2));
         g.fit(gear::BATCH_JOB);
         assert_eq!(standing(&g, 2, gear::BATCH_JOB, &hinges), Standing::Fitted);
         // The other fork is still open: switching costs what fitting does.
@@ -654,7 +669,9 @@ mod tests {
 
     #[test]
     fn the_list_fits_its_screen() {
-        let [_, y, _, h] = row_rect(PARTS + gear::PATCHES.len() - 1);
+        assert!(Line::ALL.iter().all(|line| line.patches().len() <= MOST_PATCHES));
+        assert!(B_PATCH + gear::PATCHES.len() as i32 <= B_PART);
+        let [_, y, _, h] = row_rect(PARTS + MOST_PATCHES - 1);
         assert!(y + h + 4.0 + 2.0 * crt::LINE + 2.0 <= FIT[1], "{} {}", y + h, FIT[1]);
         assert!(LIST[0] + LIST[2] <= W - 7.0 && LIST[1] + LIST[3] <= H - 7.0);
     }

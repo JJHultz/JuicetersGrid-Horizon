@@ -19,7 +19,7 @@ use mod_api::{
 use crate::research::{self, Node, Research};
 use crate::research_tree::NODES;
 use crate::server_rack::tr;
-use crate::util::{self, MOD, crt};
+use crate::util::{self, MOD, crt, inside};
 use crate::{data, grid};
 
 // --- what crosses the wire -------------------------------------------------------------------------------
@@ -350,21 +350,12 @@ fn node_xy(v: &View, n: &Node) -> [f32; 2] {
     ]
 }
 
-fn inside(at: [f32; 2], [x, y, w, h]: [f32; 4]) -> bool {
-    at[0] >= x && at[0] < x + w && at[1] >= y && at[1] < y + h
-}
-
 fn tree_rect(v: &View) -> [f32; 4] {
     [v.origin[0] + TREE[0], v.origin[1] + TREE[1], TREE[2], TREE[3]]
 }
 
 fn button_rect(v: &View) -> [f32; 4] {
     [v.origin[0] + BUTTON[0], v.origin[1] + BUTTON[1], BUTTON[2], BUTTON[3]]
-}
-
-/// A tab's box in the title row, by its place among the trees.
-fn tab_rect(v: &View, i: usize) -> [f32; 4] {
-    [v.origin[0] + 80.0 + i as f32 * 42.0, v.origin[1] + 4.0, 40.0, 11.0]
 }
 
 fn training(v: &View, n: &Node) -> bool {
@@ -456,14 +447,16 @@ fn draw_screen(host: &dyn ClientHost, draw: &mut dyn mod_api::DrawContext, v: &V
     draw.sprite("juicetersgrid:gui/research", [0.0, 0.0, W, H], [ox, oy, W, H], None);
     draw.text(&tr(host, "container.juicetersgrid.research", &[]), [ox + 8.0, oy + 5.0], crt::LABEL, false);
 
-    let trees = trees();
-    if trees.len() > 1 {
-        for (i, t) in trees.iter().enumerate() {
-            let rect = tab_rect(v, i);
-            let on = *t == v.tree;
-            draw.fill(rect, if on { 0xFF0E1A10 } else { 0xFF2A2620 });
-            let label = upper(host, &format!("{MOD}.research.tree.{t}"));
-            util::crt_line(draw, &label, [rect[0] + 3.0, rect[1] + 3.0], if on { crt::BRIGHT } else { crt::DIM });
+    let mut tab_name = None;
+    for (i, t) in trees().into_iter().enumerate() {
+        let at = util::draw_tab(draw, v.origin, i, t == v.tree);
+        let first = in_tree(t).next();
+        if let Some(icon) = first.and_then(|n| ICONS.get()?.get(n.index()).copied().flatten()) {
+            draw.item(icon, at, 16.0);
+        }
+        if inside([mouse[0] - ox, mouse[1] - oy], util::tab_rect(i)) {
+            // Gear's tabs go by the name of the line's first version.
+            tab_name = first.map(|n| if t == 0 { tr(host, &format!("{MOD}.research.tree.0"), &[]) } else { item_name(host, n.icon) });
         }
     }
 
@@ -547,8 +540,9 @@ fn draw_screen(host: &dyn ClientHost, draw: &mut dyn mod_api::DrawContext, v: &V
     }
 
     draw_info(host, draw, v, r, mouse);
-    if let Some(n) = hovered {
-        let _ = draw.gui_tooltip(&[lit(&tr(host, &n.name_key(), &[]))], mouse);
+    if let Some(name) = hovered.map(|n| tr(host, &n.name_key(), &[])).or(tab_name) {
+        // Not off the top of a small window, which the tabs reach.
+        let _ = draw.gui_tooltip(&[lit(&name)], [mouse[0], mouse[1].max(18.0)]);
     }
 }
 
@@ -692,8 +686,8 @@ pub fn mouse_pressed(host: &dyn ClientHost, event: &mut ScreenMouseButtonPressed
         let Some(v) = v.as_mut() else {
             return Flow::Continue;
         };
-        for (i, t) in trees().iter().enumerate().filter(|_| trees().len() > 1) {
-            if inside(at, tab_rect(v, i)) {
+        for (i, t) in trees().iter().enumerate() {
+            if inside([at[0] - v.origin[0], at[1] - v.origin[1]], util::tab_rect(i)) {
                 v.tree = *t;
                 v.scroll = 0.0;
                 if let Some(first) = in_tree(*t).next() {

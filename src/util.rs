@@ -240,3 +240,22 @@ pub fn crt_line(draw: &mut dyn mod_api::DrawContext, text: &str, at: [f32; 2], c
         GuiDraw::Pop,
     ]);
 }
+
+/// Whether a point is in a box, both from the same corner.
+pub fn inside(at: [f32; 2], [x, y, w, h]: [f32; 4]) -> bool {
+    at[0] >= x && at[0] < x + w && at[1] >= y && at[1] < y + h
+}
+
+/// Where the `i`th tab sticks up from a screen's top edge, from the screen's corner.
+pub fn tab_rect(i: usize) -> [f32; 4] {
+    [8.0 + i as f32 * 24.0, -18.0, 22.0, 19.0]
+}
+
+/// A tab's face, on the screen whose corner is at `origin`; answers where its icon goes.
+pub fn draw_tab(draw: &mut dyn mod_api::DrawContext, origin: [f32; 2], i: usize, on: bool) -> [f32; 2] {
+    let [x, y, w, h] = tab_rect(i);
+    let (x, y) = (origin[0] + x, origin[1] + y);
+    draw.fill([x - 1.0, y - 1.0, w + 2.0, h], 0xFF000000);
+    draw.fill([x, y, w, h + if on { 2.0 } else { -1.0 }], if on { 0xFFD8CBAB } else { 0xFFA6987A });
+    [x + 3.0, y + 1.0]
+}

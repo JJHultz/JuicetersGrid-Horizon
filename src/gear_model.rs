@@ -1,18 +1,19 @@
-//! How a Switchblade is drawn: its parts (tools/gen_gear.py), each a model of its own, posed for how far it has
+//! How gear that folds is drawn: its parts (tools/gen_gear.py), each a model of its own, posed for how far it has
 //! folded. The item's model picks one of seventeen poses by `juicetersgrid:fold`, which is asked every time the item
-//! is drawn, so the blades swing smoothly while the stack itself stays the same.
+//! is drawn, so blades and heads swing smoothly while the stack itself stays the same.
 
 use std::sync::Mutex;
 use std::time::Instant;
 
 use mod_api::{ClientHost, ItemModelRangePropertyEvent, ItemStack, SpecialModelPart, SpecialModelRenderer, Tag};
 
-use crate::gear::{self, Gear};
-use crate::switchblade;
+use crate::gear::{self, Gear, Kind, Line};
+use crate::gear_item;
 use crate::util::MOD;
 
 pub const PROPERTY: &str = "juicetersgrid:fold";
-pub const RENDERER: &str = "juicetersgrid:switchblade";
+pub const SWITCHBLADE: &str = "juicetersgrid:switchblade";
+pub const MICROKERNEL: &str = "juicetersgrid:microkernel";
 
 /// A row-major 3x4 affine transform, in blocks.
 type Pose = [f32; 12];
@@ -61,16 +62,16 @@ fn blade(side: f32, gap: f32, open: f32) -> [Pose; 2] {
 }
 
 /// The edge's colour when it's open, by version, and by what the gear is doing.
-fn glow(version: u8, gear: &Gear) -> u32 {
+fn glow(kind: Kind, gear: &Gear) -> u32 {
     if gear.hot {
         return 0xFFFF3A22;
     }
     if gear.turbo {
         return 0xFFFFFFFF;
     }
-    let base = [0xFF4AF078, 0xFFFFB030, 0xFFFF78D6][usize::from(version.clamp(1, 3)) - 1];
+    let base = [0xFF4AF078, 0xFFFFB030, 0xFFFF78D6][usize::from(kind.v) - 1];
     // Each overclock step runs the edge a little whiter.
-    mix(base, 0xFFFFFFFF, f32::from(gear.step(version)) * 0.12)
+    mix(base, 0xFFFFFFFF, f32::from(gear.step(kind)) * 0.12)
 }
 
 fn mix(a: u32, b: u32, t: f32) -> u32 {
@@ -85,7 +86,18 @@ fn mix(a: u32, b: u32, t: f32) -> u32 {
 /// What the edge looks like shut away against the spine.
 const EDGE_SHUT: [u32; 3] = [0xFF7C8080, 0xFF32353D, 0xFF6846BC];
 
-pub struct Renderer;
+/// The status lights' colour: a little red without charge, dark when it's shut down.
+fn lights(version: u8, gear: &Gear, shut_down: bool) -> u32 {
+    match () {
+        _ if shut_down => 0xFF3A3A3A,
+        _ if gear.hot => 0xFFFF3A22,
+        _ if version >= 2 && gear.charge == 0 => 0xFF5A1E18,
+        _ => [0xFF4AF078, 0xFF50E66E, 0xFF96ECFF][usize::from(version.clamp(1, 3)) - 1],
+    }
+}
+
+pub struct SwitchbladeRenderer;
+pub struct MicrokernelRenderer;
 
 fn number(config: &Tag, key: &str) -> f32 {
     match config.get(key) {
@@ -99,15 +111,68 @@ fn number(config: &Tag, key: &str) -> f32 {
     }
 }
 
-impl SpecialModelRenderer for Renderer {
+impl SpecialModelRenderer for SwitchbladeRenderer {
     fn extract(&self, _host: &dyn ClientHost, stack: &ItemStack, config: &Tag) -> Result<Vec<SpecialModelPart>, String> {
-        let version = (number(config, "version") as u8).clamp(1, 3);
+        let kind = Kind::new(Line::Switchblade, (number(config, "version") as u8).clamp(1, 3));
         let open = number(config, "open").clamp(0.0, 1.0);
-        Ok(parts(version, open, &gear::read(stack, version), gear::shut_down(stack, version)))
+        Ok(parts(kind, open, &gear::read(stack, kind), gear::shut_down(stack, kind)))
     }
 }
 
-fn parts(version: u8, open: f32, gear: &Gear, shut_down: bool) -> Vec<SpecialModelPart> {
+impl SpecialModelRenderer for MicrokernelRenderer {
+    fn extract(&self, _host: &dyn ClientHost, stack: &ItemStack, config: &Tag) -> Result<Vec<SpecialModelPart>, String> {
+        let kind = Kind::new(Line::Microkernel, (number(config, "version") as u8).clamp(1, 3));
+        let turned = number(config, "open").clamp(0.0, 1.0);
+        Ok(heads(kind, turned, &gear::read(stack, kind), gear::shut_down(stack, kind)))
+    }
+}
+
+/// Where a Microkernel's heads turn, and how small one gets on its way into the handle.
+const NOTCH: f32 = 17.0;
+const TUCKED: f32 = 0.5;
+
+/// A head's pose, `out` of the handle from 0 to 1, swinging round on one side (1 or -1).
+fn head(side: f32, out: f32) -> Pose {
+    let k = TUCKED + (1.0 - TUCKED) * out;
+    let (x, y, z) = (0.5, row(NOTCH) / 16.0, 0.5);
+    let shrink = [k, 0.0, 0.0, x - k * x, 0.0, k, 0.0, y - k * y, 0.0, 0.0, k, z - k * z];
+    then(turn(side * 180.0 * (1.0 - out), 8.0, row(NOTCH)), shrink)
+}
+
+/// A Microkernel: its handle, the head that's out, and during a turn the last one on its way in.
+fn heads(kind: Kind, turned: f32, gear: &Gear, shut_down: bool) -> Vec<SpecialModelPart> {
+    let version = kind.v;
+    let lean = turn(-45.0, 8.0, 8.0);
+    let mut out = Vec::new();
+    let mut add = |name: &str, pose: Pose, tint: Option<u32>| {
+        let mut part = SpecialModelPart::new(format!("{MOD}:item/gear/microkernel_{version}_{name}")).with_transform(then(lean, pose));
+        if let Some(tint) = tint {
+            part.tints = vec![tint];
+        }
+        out.push(part);
+    };
+    add("handle", SpecialModelPart::IDENTITY, None);
+    add("lights", SpecialModelPart::IDENTITY, Some(lights(version, gear, shut_down)));
+    for (form, side, out) in [(gear.form, -1.0, turned), (gear.was, 1.0, 1.0 - turned)] {
+        // New gear hasn't turned from anything: it was the same head.
+        if out < 0.03 || (side > 0.0 && gear.was == gear.form) {
+            continue;
+        }
+        let edge = match form {
+            _ if shut_down => EDGE_SHUT[usize::from(version) - 1],
+            gear::LIGHTER => 0xFFFFA63A,
+            gear::BUCKET => 0xFF3F76E4,
+            _ => glow(kind, gear),
+        };
+        let name = gear::HEADS[usize::from(form.min(gear::BUCKET))];
+        add(name, head(side, out), None);
+        add(&format!("{name}_glow"), head(side, out), Some(edge));
+    }
+    out
+}
+
+fn parts(kind: Kind, open: f32, gear: &Gear, shut_down: bool) -> Vec<SpecialModelPart> {
+    let version = kind.v;
     let model = |name: &str| format!("{MOD}:item/gear/switchblade_{version}_{name}");
     // Upright in its own space: leaning to the right as every tool in the game does.
     let lean = turn(-45.0, 8.0, 8.0);
@@ -121,18 +186,12 @@ fn parts(version: u8, open: f32, gear: &Gear, shut_down: bool) -> Vec<SpecialMod
     };
     add("hilt", SpecialModelPart::IDENTITY, None);
     add("hinges", SpecialModelPart::IDENTITY, None);
-    let light = match () {
-        _ if shut_down => 0xFF3A3A3A,
-        _ if gear.hot => 0xFFFF3A22,
-        _ if version >= 2 && gear.charge == 0 => 0xFF5A1E18,
-        _ => [0xFF4AF078, 0xFF50E66E, 0xFF96ECFF][usize::from(version) - 1],
-    };
-    add("lights", SpecialModelPart::IDENTITY, Some(light));
+    add("lights", SpecialModelPart::IDENTITY, Some(lights(version, gear, shut_down)));
     if gear.detached {
         // Its blades are off on their own.
         return out;
     }
-    let lit = if shut_down { EDGE_SHUT[usize::from(version) - 1] } else { glow(version, gear) };
+    let lit = if shut_down { EDGE_SHUT[usize::from(version) - 1] } else { glow(kind, gear) };
     let edge = mix(EDGE_SHUT[usize::from(version) - 1], lit, open * 1.6 - 0.1);
     let gap = if version == 3 { 1.0 } else { 0.0 };
     for (side, name) in [(1.0, "r"), (-1.0, "l")] {
@@ -149,7 +208,7 @@ fn parts(version: u8, open: f32, gear: &Gear, shut_down: bool) -> Vec<SpecialMod
 
 /// The last folds seen here, and when: the game's clock only moves twenty times a second, and the blades swing
 /// between its ticks.
-static SEEN: Mutex<Vec<(i64, bool, Instant)>> = Mutex::new(Vec::new());
+static SEEN: Mutex<Vec<(i64, u8, Instant)>> = Mutex::new(Vec::new());
 
 /// Blades start fast, pass the end a little and settle.
 fn ease(t: f32) -> f32 {
@@ -159,16 +218,17 @@ fn ease(t: f32) -> f32 {
     (1.0 + (back + 1.0) * u * u * u + back * u * u).clamp(0.0, 1.0)
 }
 
-/// `juicetersgrid:fold`: 0 closed, 1 open, and what's between while it folds.
+/// `juicetersgrid:fold`: for a Switchblade 0 closed and 1 open; for a Microkernel how far it has turned to its head.
 pub fn property(host: &dyn ClientHost, event: &mut ItemModelRangePropertyEvent<'_>) {
     if event.property != PROPERTY {
         return;
     }
-    let Some(version) = switchblade::version_in(event.stack) else {
+    let Some(kind) = gear_item::kind_in(event.stack) else {
         return;
     };
-    let gear = gear::read(event.stack, version);
-    let rest = if gear.open { 1.0 } else { 0.0 };
+    let gear = gear::read(event.stack, kind);
+    let opens = kind.line != Line::Switchblade || gear.open();
+    let rest = if opens { 1.0 } else { 0.0 };
     let ticks = gear.fold_ticks() as f32;
     let since = host.clock().map_or(i64::MAX, |c| c.game_time.saturating_sub(gear.fold_at));
     // A fold from a moment ago on this computer's own clock; one from another world's clock, or long past, is done.
@@ -177,19 +237,19 @@ pub fn property(host: &dyn ClientHost, event: &mut ItemModelRangePropertyEvent<'
         return;
     }
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    let started = match seen.iter().find(|(at, open, _)| *at == gear.fold_at && *open == gear.open) {
+    let started = match seen.iter().find(|(at, was, _)| *at == gear.fold_at && *was == gear.form) {
         Some((_, _, started)) => *started,
         None => {
             let now = Instant::now();
             if seen.len() >= 8 {
                 seen.remove(0);
             }
-            seen.push((gear.fold_at, gear.open, now));
+            seen.push((gear.fold_at, gear.form, now));
             now
         }
     };
     let t = ease(started.elapsed().as_secs_f32() * 20.0 / ticks);
-    event.value = if gear.open { t } else { 1.0 - t };
+    event.value = if opens { t } else { 1.0 - t };
 }
 
 #[cfg(test)]
@@ -235,9 +295,27 @@ mod tests {
     }
 
     #[test]
+    fn heads_turn_out_of_the_handle_and_into_it() {
+        let k = Kind::new(Line::Microkernel, 2);
+        let names = |g: &Gear, turned: f32| -> Vec<String> {
+            heads(k, turned, g, false).iter().map(|p| p.model.rsplit("2_").next().unwrap_or_default().to_owned()).collect()
+        };
+        let g = Gear { was: gear::AXE, form: gear::HOE, ..Gear::fresh(k) };
+        assert_eq!(names(&g, 1.0), ["handle", "lights", "hoe", "hoe_glow"]);
+        assert_eq!(names(&g, 0.5), ["handle", "lights", "hoe", "hoe_glow", "axe", "axe_glow"]);
+        assert_eq!(names(&Gear::fresh(k), 1.0), ["handle", "lights", "axe", "axe_glow"]);
+        // Out, it stands up from the notch; in, it hangs inside the handle.
+        let tip = [8.0, row(NOTCH + 16.0)];
+        assert_eq!(apply(head(1.0, 1.0), tip), tip);
+        let tucked = apply(head(1.0, 0.0), tip);
+        assert!((tucked[0] - 8.0).abs() < 1e-3 && tucked[1] > row(0.0) && tucked[1] < row(NOTCH), "{tucked:?}");
+    }
+
+    #[test]
     fn detached_blades_leave_the_hilt() {
-        let g = Gear { detached: true, ..Gear::fresh(3) };
-        assert_eq!(parts(3, 1.0, &g, false).len(), 3);
-        assert_eq!(parts(3, 1.0, &Gear::fresh(3), false).len(), 11);
+        let core = Kind::new(Line::Switchblade, 3);
+        let g = Gear { detached: true, ..Gear::fresh(core) };
+        assert_eq!(parts(core, 1.0, &g, false).len(), 3);
+        assert_eq!(parts(core, 1.0, &Gear::fresh(core), false).len(), 11);
     }
 }

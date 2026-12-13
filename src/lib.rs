@@ -12,8 +12,9 @@
 //! - [`data`], [`research`], [`research_tree`], [`research_screen`], [`sniffer`]: data on drives, the research trees and
 //!   their screen, the locked recipes, and the Packet Sniffer;
 //! - [`fabricator`]: the Chip and Nano Fabricators;
-//! - [`gear`], [`switchblade`], [`gear_model`], [`gear_panel`], [`detached`], [`patch_bay`]: the Switchblade line, and the
-//!   bench that charges, repairs and patches it (see `docs/GEAR.md`);
+//! - [`gear`], [`gear_item`], [`gear_model`], [`gear_panel`], [`patch_bay`]: what every line of gear shares, its settings
+//!   screen, and the bench that charges, repairs and patches it (see `docs/GEAR.md`);
+//! - [`switchblade`], [`detached`]: the Switchblade line;
 //! - [`blocks`]: facing on placement, the two-block-tall racks, part tooltips and slot rules.
 
 mod blocks;
@@ -22,10 +23,12 @@ mod data;
 mod detached;
 mod fabricator;
 mod gear;
+mod gear_item;
 mod gear_model;
 mod gear_panel;
 mod grid;
 mod json;
+mod microkernel;
 mod modules;
 mod patch_bay;
 mod power;
@@ -178,7 +181,9 @@ impl Hooks for Mod {
         }
         sniffer::set_particle_key(registrar.particle_key(sniffer::PARTICLE));
         research_screen::register(registrar);
+        gear_item::register(registrar);
         switchblade::register(registrar);
+        microkernel::register(registrar);
 
         server_rack::set_keys(server_rack::Keys {
             parts: part_items,
@@ -201,34 +206,34 @@ impl Hooks for Mod {
         grid::solve(host, event.level);
         let now = event.level.game_time(&*host).unwrap_or(0);
         research_screen::tick(host, now);
-        switchblade::tick(host, event.level);
+        gear_item::tick(host, event.level);
     }
 
     // --- gear (docs/GEAR.md) ---
 
     fn item_attribute_modifier(&self, event: &mut ItemAttributeModifierEvent<'_>) {
-        switchblade::attributes(event);
+        gear_item::attributes(event);
     }
 
     fn get_enchantment_level(&self, event: &mut GetEnchantmentLevelEvent<'_>) {
-        switchblade::enchantments(event);
+        gear_item::enchantments(event);
     }
 
     fn player_break_speed(&self, host: HostSide, event: &mut PlayerBreakSpeedEvent) -> Flow {
-        switchblade::dig_speed(host, event);
+        gear_item::dig_speed(host, event);
         Flow::Continue
     }
 
     fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {
-        switchblade::break_block(host, event)
+        gear_item::break_block(host, event)
     }
 
     fn player_destroyed_block(&self, host: &mut dyn ServerHost, event: &mut PlayerDestroyedBlockEvent) {
-        switchblade::destroyed(host, event);
+        gear_item::destroyed(host, event);
     }
 
     fn attack_entity(&self, host: &mut dyn ServerHost, event: &mut AttackEntityEvent<'_>) -> Flow {
-        switchblade::attack_entity(host, event);
+        gear_item::attack_entity(host, event);
         Flow::Continue
     }
 
@@ -238,12 +243,12 @@ impl Hooks for Mod {
     }
 
     fn living_incoming_damage(&self, _level: &mut dyn LevelRandomHost, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
-        switchblade::incoming_damage(event);
+        gear_item::incoming_damage(event);
         Flow::Continue
     }
 
     fn living_death(&self, host: &mut dyn ServerHost, event: &mut LivingDeathEvent<'_>) -> Flow {
-        switchblade::died(host, event);
+        gear_item::died(host, event);
         Flow::Continue
     }
 
@@ -252,7 +257,8 @@ impl Hooks for Mod {
         _context: &RegistrationContext,
         event: &mut RegisterSpecialModelRendererEvent<'_>,
     ) {
-        event.renderers.register(gear_model::RENDERER.into(), std::sync::Arc::new(gear_model::Renderer));
+        event.renderers.register(gear_model::SWITCHBLADE.into(), std::sync::Arc::new(gear_model::SwitchbladeRenderer));
+        event.renderers.register(gear_model::MICROKERNEL.into(), std::sync::Arc::new(gear_model::MicrokernelRenderer));
     }
 
     fn register_range_select_item_model_property(
@@ -363,7 +369,7 @@ impl Hooks for Mod {
     fn client_tick_post(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPostEvent) {
         research::client_tick(host);
         research_screen::client_tick(host);
-        switchblade::client_tick(host);
+        gear_item::client_tick(host);
         gear_panel::client_tick(host);
     }
 
@@ -377,6 +383,7 @@ impl Hooks for Mod {
         if tall && level.state_property(event.state, "half") == Some("upper") {
             event.drops.clear();
         }
+        microkernel::drops(level, event);
         Flow::Continue
     }
 
@@ -387,7 +394,7 @@ impl Hooks for Mod {
         research::forget_all();
         sniffer::forget_menus();
         research_screen::forget_all();
-        switchblade::forget_all();
+        gear_item::forget_all();
     }
 
     fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
@@ -395,7 +402,7 @@ impl Hooks for Mod {
         event.commands.extend(rack_commands::usages());
         event.commands.extend(research::usages());
         event.commands.extend(sniffer::usages());
-        event.commands.extend(switchblade::usages());
+        event.commands.extend(gear_item::usages());
     }
 
     fn run_mod_command(&self, host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flow {
@@ -448,7 +455,7 @@ impl Hooks for Mod {
             source: player.map(|p| p.uuid()),
         };
         let (kit, key) = (word("kit"), word("key"));
-        if let Some(text) = switchblade::run(host, &literals, kit.as_deref(), key.as_deref(), integer("value"), player) {
+        if let Some(text) = gear_item::run(host, &literals, kit.as_deref(), key.as_deref(), integer("value"), player) {
             let _ = host.commands().feedback(text);
             return Flow::Cancel;
         }

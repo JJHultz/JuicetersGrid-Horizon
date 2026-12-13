@@ -7,12 +7,14 @@
 
 use std::sync::Mutex;
 
-use mod_api::{Compound, EntityRef, HostBlockStates, LevelRef, PlayerRef, ServerHost, Tag, Text};
+use mod_api::{Compound, EntityRef, HostBlockStates, LevelRef, PlayerRef, ServerHost, Tag};
 
-use crate::gear;
-use crate::switchblade::{self, held};
+use crate::gear::{self, Kind, Line};
+use crate::gear_item::{self, held_of};
 use crate::util::MOD;
 
+/// Only version 3 has them.
+const CORE: Kind = Kind::new(Line::Switchblade, 3);
 const DISPLAY: &str = "minecraft:item_display";
 const TAG: &str = "juicetersgrid.detached_blade";
 /// How far from their player they look for mobs, and for blocks.
@@ -74,20 +76,19 @@ pub fn start(player: PlayerRef) {
 }
 
 fn let_go(host: &mut dyn ServerHost, player: PlayerRef) {
-    let Some(held) = held(&*host, player) else {
+    let Some(held) = held_of(&*host, player, Line::Switchblade) else {
         return;
     };
-    if held.version < 3 || !held.gear.has(gear::DETACHED) || held.gear.detached {
+    if held.kind.v < 3 || !held.gear.has(gear::DETACHED) || held.gear.detached {
         return;
     }
-    let now = switchblade::now();
+    let now = gear_item::now();
     let ready = held.gear.detach_at + gear::DETACH_TICKS + gear::DETACH_COOLDOWN;
     if now < ready {
-        let seconds = ((ready - now) as f64 / 20.0).ceil() as i64;
-        return switchblade::say(host, player, "detach_wait", vec![Text::literal(seconds.to_string())], "yellow");
+        return gear_item::say_wait(host, player, gear_item::patch_name(gear::DETACHED), ready - now);
     }
     if held.shut_down() || held.gear.charge < gear::DETACH_COST {
-        return switchblade::say(host, player, "no_charge", vec![], "red");
+        return gear_item::say(host, player, "no_charge", vec![], "red");
     }
     let body = player.entity();
     let (Some(level), Some(eye), Some(look)) =
@@ -114,14 +115,14 @@ fn let_go(host: &mut dyn ServerHost, player: PlayerRef) {
         return;
     };
     jobs(|jobs| jobs.push(Job { player: player.uuid(), level, until: now + gear::DETACH_TICKS, blades, dig: None }));
-    switchblade::change(host, player, |g, _| {
+    gear_item::change(host, player, Line::Switchblade, |g, _| {
         g.charge -= gear::DETACH_COST;
         g.detached = true;
         g.detach_at = now;
         true
     });
-    switchblade::say(host, player, "detach", vec![], "green");
-    switchblade::sound(host, player, "minecraft:item.trident.throw", 0.8, 1.6);
+    gear_item::say(host, player, "detach", vec![], "green");
+    gear_item::sound(host, player, "minecraft:item.trident.throw", 0.8, 1.6);
 }
 
 // --- the blades as entities ------------------------------------------------------------------------------
@@ -247,7 +248,7 @@ pub fn tick(host: &mut dyn ServerHost, level: LevelRef, now: i64) {
                 discard(host, blade.entity);
             }
             if let Some(player) = player {
-                switchblade::sound(host, player, "minecraft:item.trident.return", 0.8, 1.6);
+                gear_item::sound(host, player, "minecraft:item.trident.return", 0.8, 1.6);
             }
             continue;
         };
@@ -287,7 +288,7 @@ fn foes(host: &dyn ServerHost, level: LevelRef, eye: [f64; 3]) -> Vec<(u32, f64)
         .filter(|e| e.kind(host).is_some_and(|k| host.entity_type_is_enemy(&k.id(host))))
         .filter(|e| host.living(*e).and_then(|l| l.alive(host)) == Some(true))
         .filter_map(|e| {
-            let at = switchblade::middle(e.bounding_box(host)?);
+            let at = gear_item::middle(e.bounding_box(host)?);
             let far = length(sub(at, eye));
             (far <= FIGHT_RANGE && level.line_of_sight(host, eye, at) == Some(true)).then_some((e.id(), far))
         })
@@ -333,7 +334,7 @@ fn work(host: &mut dyn ServerHost, job: &mut Job, player: PlayerRef, left: i64, 
         return true;
     };
     // The gear they belong to; put away, they only fight.
-    let hilt = held(&*host, player).filter(|h| h.version == 3 && h.gear.detached && !h.shut_down());
+    let hilt = held_of(&*host, player, Line::Switchblade).filter(|h| h.kind.v == 3 && h.gear.detached && !h.shut_down());
     let coming_home = left <= 8;
     let foes = if coming_home { Vec::new() } else { foes(&*host, job.level, eye) };
     for i in 0..2 {
@@ -347,7 +348,7 @@ fn work(host: &mut dyn ServerHost, job: &mut Job, player: PlayerRef, left: i64, 
         let mut goal = beside(eye, look, side);
         let mut facing = look;
         if let Some((mob, at)) = blade.mob.and_then(|id| host.entity(id)).and_then(|e| {
-            let [x, y, z] = switchblade::middle(e.bounding_box(&*host)?);
+            let [x, y, z] = gear_item::middle(e.bounding_box(&*host)?);
             Some((e, [x, y + 0.3, z]))
         }) {
             blade.block = None;
@@ -364,18 +365,17 @@ fn work(host: &mut dyn ServerHost, job: &mut Job, player: PlayerRef, left: i64, 
             }
             if now >= blade.ready && length(way) <= REACH + 0.6 {
                 blade.ready = now + HIT_TICKS;
-                let version = 3;
                 let (power, kind) = (
-                    hilt.as_ref().map_or_else(|| gear::version(version).closed, |h| h.gear.damage(version)),
+                    hilt.as_ref().map_or_else(|| CORE.version().hits[0][0], |h| h.gear.damage(CORE)),
                     mob.kind(&*host).map(|k| k.id(&*host)).unwrap_or_default(),
                 );
                 let learned = hilt.as_ref().is_some_and(|h| h.gear.is_habit(&format!("mob:{kind}")));
                 let amount = power as f32 * SHARE * if learned { gear::HABIT_BONUS } else { 1.0 };
-                switchblade::as_ours(|| {
+                gear_item::as_ours(|| {
                     mob.set_damage_cooldown_time(host, 0);
                     mob.hurt(host, "minecraft:player_attack", amount, Some(body), Some(body));
                 });
-                switchblade::sound(host, player, "minecraft:entity.player.attack.strong", 0.5, 1.6);
+                gear_item::sound(host, player, "minecraft:entity.player.attack.strong", 0.5, 1.6);
             }
         } else if let Some((name, last)) = job.dig.as_ref().filter(|_| hilt.is_some() && !coming_home) {
             let there = |pos: [i32; 3]| job.level.block(&*host, pos).is_some_and(|b| b.id(&*host) == *name);
@@ -390,7 +390,7 @@ fn work(host: &mut dyn ServerHost, job: &mut Job, player: PlayerRef, left: i64, 
                 goal = at;
                 let near = length(facing) <= REACH + 0.5;
                 if near && blade.ready == i64::MAX {
-                    blade.ready = now + dig_ticks(&*host, job.level, pos, hilt.as_ref().map_or(0.0, |h| h.gear.dig_factor(3, name, now)));
+                    blade.ready = now + dig_ticks(&*host, job.level, pos, hilt.as_ref().map_or(0.0, |h| h.gear.dig_factor(CORE, name, now)));
                 }
                 if near {
                     // Short jabs at its face.
@@ -401,7 +401,7 @@ fn work(host: &mut dyn ServerHost, job: &mut Job, player: PlayerRef, left: i64, 
                 if near && now >= blade.ready {
                     blade.ready = i64::MAX;
                     let direct = hilt.as_ref().is_some_and(|h| h.gear.has(gear::DIRECT_MEMORY));
-                    switchblade::break_for(host, player, pos, direct);
+                    gear_item::break_for(host, player, pos, direct);
                 }
             }
         }
@@ -425,7 +425,7 @@ fn work(host: &mut dyn ServerHost, job: &mut Job, player: PlayerRef, left: i64, 
 /// How long one blade takes over a block: half as fast as the whole tool.
 fn dig_ticks(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], factor: f32) -> i64 {
     let hard = level.block_state(host, pos).and_then(|s| host.block_states().destroy_speed(s)).unwrap_or(1.0);
-    let speed = (gear::VERSIONS[0].mining * factor).max(0.5);
+    let speed = (CORE.first().mining * factor).max(0.5);
     ticks_for(hard, speed)
 }
 

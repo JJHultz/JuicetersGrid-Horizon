@@ -66,7 +66,7 @@ pub struct Recipe {
 
 /// `FabRecipes.ALL`, first match wins, then this port's gear. Tier 1 (Crystal Wafers, Nano Chips, version 3 gear)
 /// needs the Nano Fabricator.
-pub const RECIPES: [Recipe; 7] = [
+pub const RECIPES: [Recipe; 10] = [
     Recipe {
         id: "silicon_wafer",
         inputs: &[("juicetersgrid:silicon", 1)],
@@ -133,6 +133,37 @@ pub const RECIPES: [Recipe; 7] = [
         cycles: 200_000,
         tier: NANO,
         research: Some("core_switchblade"),
+    },
+    Recipe {
+        id: "microkernel",
+        inputs: &[("minecraft:iron_axe", 1), ("minecraft:iron_shovel", 1), ("juicetersgrid:microchip", 4)],
+        output: "juicetersgrid:microkernel",
+        count: 1,
+        cycles: 8_000,
+        tier: CHIP,
+        research: Some("microkernel"),
+    },
+    Recipe {
+        id: "swiss_army_kernel",
+        inputs: &[("juicetersgrid:microkernel", 1), ("juicetersgrid:switch", 1), ("minecraft:diamond", 3)],
+        output: "juicetersgrid:swiss_army_kernel",
+        count: 1,
+        cycles: 40_000,
+        tier: CHIP,
+        research: Some("swiss_army_kernel"),
+    },
+    Recipe {
+        id: "monolithic_kernel",
+        inputs: &[
+            ("juicetersgrid:swiss_army_kernel", 1),
+            ("juicetersgrid:nano_chip", 8),
+            ("minecraft:netherite_ingot", 1),
+        ],
+        output: "juicetersgrid:monolithic_kernel",
+        count: 1,
+        cycles: 200_000,
+        tier: NANO,
+        research: Some("monolithic_kernel"),
     },
 ];
 
@@ -205,17 +236,17 @@ fn result(index: usize) -> Option<ItemStack> {
 /// Gear made from `from`: its name, its enchantments and everything gear remembers come along, its wear doesn't.
 fn upgraded(index: usize, from: &ItemStack) -> Option<ItemStack> {
     let mut made = result(index)?;
-    let Some(version) = crate::switchblade::version_in(&made) else {
+    let Some(kind) = crate::gear_item::kind_in(&made) else {
         return Some(made);
     };
     let mut kept = from.components().map(|c| c.as_nbt().clone()).unwrap_or_default();
     kept.retain(|key, _| !matches!(key.to_string_lossy().as_str(), "minecraft:damage" | "minecraft:tool"));
     let _ = made.apply_components(&kept);
-    let mut gear = gear::read(&made, version);
+    let mut gear = gear::read(&made, kind);
     // A new version comes with a full battery, shut, and cool.
-    gear.charge = gear.capacity(version);
-    (gear.open, gear.hot, gear.turbo, gear.detached, gear.heat) = (false, false, false, false, 0.0);
-    gear::write(&mut made, gear, version);
+    gear.charge = gear.capacity(kind);
+    (gear.form, gear.hot, gear.turbo, gear.detached, gear.heat) = (0, false, false, false, 0.0);
+    gear::write(&mut made, gear, kind);
     Some(made)
 }
 
@@ -578,7 +609,8 @@ mod tests {
         assert_eq!((by_id("nano_chip").tier, by_id("nano_chip").cycles), (NANO, 32_000));
         assert_eq!((POWER, NANO_POWER), (24, 64));
         // Gear: one at a time, from the version before, once it's researched.
-        for (id, from) in [("managed_switchblade", "switchblade"), ("core_switchblade", "managed_switchblade")] {
+        for next in gear::Kind::all().filter(|k| k.v > 1) {
+            let (id, from) = (next.version().item, gear::Kind::new(next.line, next.v - 1).version().item);
             let r = by_id(id);
             assert_eq!((r.inputs[0], r.count), ((format!("{MOD}:{from}").as_str(), 1), 1));
             assert!(research::by_id(r.research.unwrap()).is_some_and(|n| n.unlocks.contains(&id)));

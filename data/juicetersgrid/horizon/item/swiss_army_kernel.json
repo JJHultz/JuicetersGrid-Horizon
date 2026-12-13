@@ -1,0 +1,30 @@
+{
+  "template": "minecraft:iron_sword",
+  "max_stack_size": 1,
+  "rarity": "uncommon",
+  "components": {
+    "minecraft:max_damage": 1400,
+    "minecraft:enchantable": {
+      "value": 14
+    },
+    "minecraft:tool": {
+      "rules": [
+        {
+          "blocks": "#minecraft:incorrect_for_iron_tool",
+          "correct_for_drops": false
+        },
+        {
+          "blocks": "#minecraft:mineable/axe",
+          "speed": 7.0,
+          "correct_for_drops": true
+        }
+      ],
+      "damage_per_block": 1,
+      "can_destroy_blocks_in_creative": true
+    },
+    "minecraft:weapon": {
+      "item_damage_per_attack": 1,
+      "disable_blocking_for_seconds": 5.0
+    }
+  }
+}
