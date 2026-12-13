@@ -1,0 +1,21 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "switchblade",
+  "category": "misc",
+  "pattern": [
+    "MCM",
+    "ITI",
+    "IRI"
+  ],
+  "key": {
+    "M": "juicetersgrid:microchip",
+    "C": "juicetersgrid:copper_wire",
+    "I": "minecraft:iron_ingot",
+    "T": "minecraft:smithing_table",
+    "R": "minecraft:redstone_block"
+  },
+  "result": {
+    "id": "juicetersgrid:patch_bay",
+    "count": 1
+  }
+}

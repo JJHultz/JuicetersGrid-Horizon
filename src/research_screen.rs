@@ -68,10 +68,15 @@ static TO_SERVER: OnceLock<ToServer<Action>> = OnceLock::new();
 /// Each node's icon, by index.
 static ICONS: OnceLock<Vec<Option<ItemKey>>> = OnceLock::new();
 
+/// A node's icon as an item id: one of this mod's, unless it names another's.
+fn icon_id(n: &Node) -> String {
+    if n.icon.contains(':') { n.icon.to_owned() } else { format!("{MOD}:{}", n.icon) }
+}
+
 pub fn register(registrar: &mut dyn Registrar) {
     let icons = NODES
         .iter()
-        .map(|n| (!n.icon.is_empty()).then(|| registrar.item_key(&format!("{MOD}:{}", n.icon))))
+        .map(|n| (!n.icon.is_empty()).then(|| registrar.item_key(&icon_id(n))))
         .collect();
     let _ = ICONS.set(icons);
     let mut payloads = registrar.payload_handlers();
@@ -433,11 +438,15 @@ fn upper(host: &dyn ClientHost, key: &str) -> String {
     tr(host, key, &[]).to_uppercase()
 }
 
-/// An item's name: its item key, else its block's.
+/// An unlock's name: an item's, a block's, or a patch for gear.
 fn item_name(host: &dyn ClientHost, id: &str) -> String {
-    let key = format!("item.{MOD}.{id}");
-    let name = tr(host, &key, &[]);
-    if name == key { tr(host, &format!("block.{MOD}.{id}"), &[]) } else { name }
+    for key in [format!("item.{MOD}.{id}"), format!("block.{MOD}.{id}")] {
+        let name = tr(host, &key, &[]);
+        if name != key {
+            return name;
+        }
+    }
+    tr(host, &format!("{MOD}.gear.patch.{id}"), &[])
 }
 
 fn draw_screen(host: &dyn ClientHost, draw: &mut dyn mod_api::DrawContext, v: &View, r: &Research, mouse: [f32; 2]) {
@@ -556,7 +565,7 @@ fn kilo(cycles: i64) -> String {
 
 /// Word-wraps CRT text to `width` GUI pixels, later lines led by `indent`; past `max_lines` the last ends
 /// in "...".
-fn wrap_px(draw: &dyn mod_api::DrawContext, text: &str, width: f32, indent: &str, max_lines: usize) -> Vec<String> {
+pub fn wrap_px(draw: &dyn mod_api::DrawContext, text: &str, width: f32, indent: &str, max_lines: usize) -> Vec<String> {
     let px = |s: &str| (draw.text_width(s) * crt::SCALE).ceil();
     let mut lines: Vec<String> = Vec::new();
     let mut line = String::new();
@@ -641,7 +650,11 @@ fn draw_info(host: &dyn ClientHost, draw: &mut dyn mod_api::DrawContext, v: &Vie
             let line = tr(host, &format!("{MOD}.research.preview"), &[n.arrives.to_owned()]);
             (format!("> {}", line.to_uppercase()), crt::DIM)
         }
-        State::Locked => ("> NEEDS EARLIER RESEARCH".to_owned(), crt::DIM),
+        State::Locked => {
+            let missing = n.requires.iter().find(|r2| !r.has(r2)).and_then(|id| research::by_id(id));
+            let name = missing.map_or("EARLIER RESEARCH".to_owned(), |m| upper(host, &m.name_key()));
+            (format!("> NEEDS {name}"), crt::DIM)
+        }
         State::Available if busy => ("> NETWORK BUSY TRAINING".to_owned(), crt::AMBER),
         State::Available if stored < n.data_kb => {
             (format!("> NEED {} MORE DATA", util::data_size(n.data_kb - stored)), crt::AMBER)

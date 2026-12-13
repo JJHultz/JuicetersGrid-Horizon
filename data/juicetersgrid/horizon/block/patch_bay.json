@@ -1,0 +1,118 @@
+{
+  "template": "minecraft:iron_block",
+  "properties": {
+    "hardness": 3.0,
+    "explosion_resistance": 6.0,
+    "requires_tool": true,
+    "sounds": "minecraft:iron_block",
+    "light": 0,
+    "occludes": false
+  },
+  "state_properties": {
+    "facing": {
+      "type": "enum",
+      "values": [
+        "north",
+        "south",
+        "east",
+        "west"
+      ]
+    },
+    "lit": {
+      "type": "boolean"
+    }
+  },
+  "default_state": {
+    "facing": "north",
+    "lit": "false"
+  },
+  "state_light": {
+    "properties": [
+      "lit"
+    ],
+    "values": {
+      "true": 7,
+      "false": 0
+    },
+    "default": 0
+  },
+  "shapes": {
+    "properties": [
+      "facing"
+    ],
+    "values": {
+      "north": [
+        [
+          0,
+          0,
+          0,
+          1,
+          0.625,
+          1
+        ],
+        [
+          0,
+          0.625,
+          0.8125,
+          1,
+          1,
+          1
+        ]
+      ],
+      "south": [
+        [
+          0,
+          0,
+          0,
+          1,
+          0.625,
+          1
+        ],
+        [
+          0,
+          0.625,
+          0,
+          1,
+          1,
+          0.1875
+        ]
+      ],
+      "east": [
+        [
+          0,
+          0,
+          0,
+          1,
+          0.625,
+          1
+        ],
+        [
+          0,
+          0.625,
+          0,
+          0.1875,
+          1,
+          1
+        ]
+      ],
+      "west": [
+        [
+          0,
+          0,
+          0,
+          1,
+          0.625,
+          1
+        ],
+        [
+          0.8125,
+          0.625,
+          0,
+          1,
+          1,
+          1
+        ]
+      ]
+    }
+  }
+}

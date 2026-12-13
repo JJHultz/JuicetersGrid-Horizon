@@ -13,6 +13,11 @@ import sys
 
 MOD = "juicetersgrid"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+import gen_gear  # noqa: E402  (the gear lines, which this port adds: docs/GEAR.md)
+
 JAVA = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
     os.path.dirname(os.path.dirname(ROOT)), "JuicetersGrid")
 SRC = os.path.join(JAVA, "src", "main", "resources")
@@ -117,7 +122,10 @@ BLOCKS = {
     "decompiler": machine(lit_light=10, unlit_light=2),
     "io_port": machine(lit_light=6),
     "nano_fabricator": machine(lit_light=10, unlit_light=3),
+    # This port's own: where gear is charged, repaired and patched (tools/gen_gear.py has its art).
+    "patch_bay": {**machine(lit_light=7, shapes=gen_gear.patch_bay_shapes())},
 }
+BLOCKS["patch_bay"]["properties"]["occludes"] = False
 
 # Blocks every network block joins through (PoE Cable connects to these, as GridNode blocks did).
 DISPLAY_BLOCKS = {"rack_module", "rack_highlight"}
@@ -153,7 +161,8 @@ TAB_FIRST = ["terminal_cabinet", "poe_cable", "combustion_generator", "solar_arr
              "ecc_dimm", "heat_pipe_cooler", "gpu_pixel_pusher", "gpu_shader", "cpu_multicore", "hbm_stack",
              "nvme_drive", "titanium_psu", "liquid_cooling_loop", "cpu_chiplet", "gpu_tensor", "dlt_tape",
              "lto_cartridge", "yagi_antenna", "phased_array", "copper_wire", "logic_chip", "silicon_blend",
-             "silicon", "silicon_wafer", "microchip", "packet_sniffer"]
+             "silicon", "silicon_wafer", "microchip", "packet_sniffer", "deep_packet_inspector",
+             "patch_bay", *gen_gear.GEAR_ITEMS]
 
 MENUS = {
     "terminal_cabinet": {"slots": 8, "data_slots": 20},
@@ -165,6 +174,8 @@ MENUS = {
     # Three inputs and the output; data as ChipFabricatorBlockEntity.data.
     "chip_fabricator": {"slots": 4, "data_slots": 8},
     "nano_fabricator": {"slots": 4, "data_slots": 8},
+    # The gear and a spare part.
+    "patch_bay": {"slots": 2, "data_slots": 4},
 }
 
 
@@ -189,6 +200,8 @@ def copy_assets():
     for sub in ("models", "items", "textures", "particles"):
         reset(os.path.join(OUT_ASSETS, sub))
         shutil.copytree(os.path.join(SRC_ASSETS, sub), os.path.join(OUT_ASSETS, sub))
+    gen_gear.switchblade_art(OUT_ASSETS)
+    gen_gear.patch_bay_art(OUT_ASSETS)
     for sub in ("textures", "particles"):
         shutil.copytree(os.path.join(PORT_ART, sub), os.path.join(OUT_ASSETS, sub), dirs_exist_ok=True)
     for name in PORT_ITEMS:
@@ -198,12 +211,15 @@ def copy_assets():
                    {"model": {"type": "minecraft:model", "model": f"{MOD}:item/{name}"}})
     # Block states only for the blocks this milestone registers (the City's come with the City).
     reset(os.path.join(OUT_ASSETS, "blockstates"))
+    write_json(os.path.join(OUT_ASSETS, "blockstates", "patch_bay.json"), gen_gear.patch_bay_blockstate())
     for block in BLOCKS:
+        if block in gen_gear.PORT_BLOCKS:
+            continue
         src = os.path.join(SRC_ASSETS, "blockstates", block + ".json")
         write_json(os.path.join(OUT_ASSETS, "blockstates", block + ".json"), read_json(src))
     # Item model definitions only for items that exist here.
     for name in os.listdir(os.path.join(OUT_ASSETS, "items")):
-        if name[:-5] not in all_items():
+        if name[:-5] not in all_items() | set(gen_gear.MODEL_ONLY):
             os.remove(os.path.join(OUT_ASSETS, "items", name))
     lang = read_json(os.path.join(SRC_ASSETS, "lang", "en_us.json"))
     lang[f"itemGroup.{MOD}.main"] = lang.get(f"itemGroup.{MOD}", "JuicetersGrid")
@@ -215,6 +231,7 @@ def copy_assets():
         # Research-locked recipes in a crafting grid, for a player without the research.
         f"{MOD}.research.recipe_locked": "Needs research: %s",
         f"item.{MOD}.locked_recipe": "Locked Recipe",
+        **gen_gear.lang(),
     })
     write_json(os.path.join(OUT_ASSETS, "lang", "en_us.json"), lang)
 
@@ -222,6 +239,7 @@ def copy_assets():
 def all_items():
     src = os.path.join(SRC_ASSETS, "items")
     names = {n[:-5] for n in os.listdir(src) if n.endswith(".json")} | PORT_ITEMS
+    names |= set(gen_gear.GEAR_ITEMS) | set(gen_gear.PORT_BLOCKS)
     # Block items of blocks this milestone doesn't register yet are left out.
     unregistered = {"scan_booth", "data_lift"}
     return {n for n in names if n not in unregistered}
@@ -230,8 +248,12 @@ def all_items():
 def item_files():
     out = os.path.join(OUT_DATA, "horizon", "item")
     reset(out)
+    gear = {g["id"]: g for g in gen_gear.SWITCHBLADES}
     for name in sorted(all_items()):
         if name in BLOCKS:
+            continue
+        if name in gear:
+            write_json(os.path.join(out, name + ".json"), gen_gear.item_file(gear[name]))
             continue
         item = {"template": "minecraft:paper"}
         if name in PARTS or name in RACK_MODULE_STACK_16:
@@ -279,8 +301,9 @@ def recipes_loot_tags():
     out = os.path.join(OUT_DATA, "recipe")
     reset(out)
     researched = []
-    for file in sorted(os.listdir(os.path.join(SRC_DATA, "recipe"))):
-        recipe = read_json(os.path.join(SRC_DATA, "recipe", file))
+    recipes = {f: read_json(os.path.join(SRC_DATA, "recipe", f)) for f in os.listdir(os.path.join(SRC_DATA, "recipe"))}
+    recipes["patch_bay.json"] = gen_gear.PATCH_BAY_RECIPE
+    for file, recipe in sorted(recipes.items()):
         if file[:-5] in WAITING_RECIPES:
             continue
         write_json(os.path.join(out, file), recipe)
@@ -297,8 +320,11 @@ def recipes_loot_tags():
     for name in BLOCKS:
         if name in DISPLAY_BLOCKS:
             continue
-        write_json(os.path.join(out, name + ".json"),
-                   plain_loot(read_json(os.path.join(SRC_DATA, "loot_table", "blocks", name + ".json"))))
+        if name in gen_gear.PORT_BLOCKS:
+            table = {"pools": [{"entries": [{"type": "minecraft:item", "name": f"{MOD}:{name}"}]}]}
+        else:
+            table = read_json(os.path.join(SRC_DATA, "loot_table", "blocks", name + ".json"))
+        write_json(os.path.join(out, name + ".json"), plain_loot(table))
 
     reset(os.path.join(OUT_DATA, "tags"))
     write_json(os.path.join(OUT_DATA, "tags", "item", "fuel_cell_fuels.json"),
@@ -308,6 +334,8 @@ def recipes_loot_tags():
     pickaxe = [f"{MOD}:{b}" for b in BLOCKS if BLOCKS[b].get("properties", {}).get("requires_tool")]
     write_json(os.path.join(ROOT, "data", "minecraft", "tags", "block", "mineable", "pickaxe.json"),
                {"values": pickaxe})
+    for tag, ids in gen_gear.item_tags().items():
+        write_json(os.path.join(ROOT, "data", "minecraft", "tags", "item", tag + ".json"), {"values": ids})
 
 
 def java_items():
@@ -346,26 +374,34 @@ def research_tree(researched):
             data_kb, cycles, unlocks, arrives = "0", "0", "", PORT_PREVIEWS[nid]
         reqs = [r.strip().strip('"') for r in req.split(",") if r.strip()]
         reqs = ["hello_world" if r == "ROOT" else r for r in reqs]
-        nodes.append({"id": nid, "col": int(col), "row": int(row), "data_kb": int(data_kb.replace("_", "")),
+        nodes.append({"id": nid, "tree": 0, "col": int(col), "row": int(row), "data_kb": int(data_kb.replace("_", "")),
                       "cycles": int(cycles.replace("_", "")), "requires": reqs, "icon": item(icon),
                       "unlocks": [item(u.strip().removeprefix("JGItems.")) for u in unlocks.split(",") if u.strip()],
                       "arrives": arrives})
     assert len(nodes) == source.count('node("') + source.count('preview("'), "a node was missed"
+    known = all_items()
+    for nid, col, row, data_kb, cycles, requires, icon, unlocks, *_ in gen_gear.NODES:
+        assert ":" in icon or icon in known, (nid, icon)
+        assert all(u in known or u in gen_gear.PATCHES for u in unlocks), (nid, unlocks)
+        nodes.append({"id": nid, "tree": 1, "col": col, "row": row, "data_kb": data_kb, "cycles": cycles,
+                      "requires": requires, "icon": icon, "unlocks": unlocks, "arrives": ""})
     ids = {n["id"] for n in nodes}
+    assert len(ids) == len(nodes), "two nodes share an id"
     for n in nodes:
         assert all(r in ids for r in n["requires"]), n["id"]
     for r in researched:
         assert r["research"] in ids, r["research"]
     recipe_items = sorted({v for r in researched for v in r["key"].values()} | {r["result"]["id"] for r in researched})
     q = lambda xs: "&[" + ", ".join(f'"{x}"' for x in xs) + "]"
-    lines = ["//! Generated by tools/gen_content.py from the NeoForge mod's ResearchTree.java: don't edit.",
+    lines = ["//! Generated by tools/gen_content.py from the NeoForge mod's ResearchTree.java and, for tree 1 (gear),",
+             "//! tools/gen_gear.py: don't edit.",
              "",
              "use crate::research::Node;",
              "",
-             "/// `ResearchTree.NODES`, in the order of their saved indices.",
+             "/// `ResearchTree.NODES`, in the order of their saved indices, then this port's gear nodes.",
              "pub const NODES: &[Node] = &["]
     for n in nodes:
-        lines.append(f'    Node {{ id: "{n["id"]}", tree: 0, col: {n["col"]}, row: {n["row"]}, data_kb: {n["data_kb"]}, '
+        lines.append(f'    Node {{ id: "{n["id"]}", tree: {n["tree"]}, col: {n["col"]}, row: {n["row"]}, data_kb: {n["data_kb"]}, '
                      f'cycles: {n["cycles"]}, requires: {q(n["requires"])}, icon: "{n["icon"]}", '
                      f'unlocks: {q(n["unlocks"])}, arrives: "{n["arrives"]}" }},')
     lines += ["];", "",

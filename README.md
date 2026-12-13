@@ -132,6 +132,45 @@ horizon-launcher native-build
   - `/jg data add <pos> <kb>`, `/jg scans reset [player]`, `/jg sniffer fill <kb>`.
 - **Not in this milestone:** the Job Pager, and the SIM Card's, Wiretap's, Honeypot's and Print Server's jobs.
 
+## Milestone 4: Gear (in progress)
+
+Gear that keeps growing after you craft it. [docs/GEAR.md](docs/GEAR.md) has the whole plan: 19 lines of tools,
+weapons, armour and gadgets. The first line, the **Switchblade**, is complete.
+
+- **The Switchblade** is a sword with two hinges. Closed, it hits one target hard. Open, both halves of the blade
+  swing up into a pickaxe that's also a scythe: it mines, and it sweeps what's in front of you.
+- **Three versions,** made in a fabricator. Each is made from the one before, and keeps its name, enchantments,
+  patches and habits:
+  - Switchblade: an iron sword, an iron pickaxe and 4 Microchips (Chip Fabricator).
+  - Managed Switchblade: a Switchblade, a Switch and 3 diamonds (Chip Fabricator).
+  - Core Switchblade: a Managed Switchblade, 8 Nano Chips and a netherite ingot (Nano Fabricator).
+  - A fabricator goes by the research of whoever opened it last, and says what's missing.
+- **The Patch Bay** is the bench that looks after gear. Put a piece on it and it lies there for everyone to see.
+  - It charges it and repairs it from the network (40 FE a point of durability).
+  - Its screen fits **patches** you've researched, paid for with materials from your inventory.
+  - It also swaps the rack parts that version 2 and up run on: a CPU mines faster, a power supply holds more charge,
+    and a cooler sheds heat faster.
+- **Patches:** Oiled Hinges, Wide Arc and Hard Tip (version 1); Turbo Button, Direct Memory Access and Lossless /
+  Lossy (version 2); Regenerative Hinges and Detached Process (version 3).
+- **A fork** at version 2: Batch Job (mines 3x3 or a whole vein) or Blade Server (bigger sweeps, and a lunge). You
+  can switch for the same price. Version 3 has both.
+- **Overclocking** (version 2 and up): each step mines 15% faster and takes 10% off the attack cooldown, for more
+  power and heat. Overheated gear runs at half speed until it cools.
+- **Habits:** mine 500 of a block or beat 100 of a mob, and the gear gets 10% better at exactly that. It keeps three.
+- **Gear never breaks.** At zero it shuts down until it's repaired. Without charge it works as version 1 did.
+- **Keys** (change them in Controls):
+
+  | Key | What it does |
+  |---|---|
+  | R, or crouch + use | Fold |
+  | K | Gear Panel: overclock, what it mines, what drops, who folds it, habits |
+  | V | Turbo Button |
+  | H | Detached Process |
+
+- **Research:** a Gear tab with 13 nodes, from Double-Edged to Split Personality.
+- **Commands** (operators), for testing: `/jg gear info`, `/jg gear set <what> <value>`, `/jg gear fit <patch>`,
+  `/jg gear part <part>`, `/jg gear practise <block|mob> <name> <count>` (the name without `minecraft:`).
+
 ## Roadmap
 
 The port no longer follows the Java mod step by step. It builds toward a digital powersuit and the JuicetersGrid
@@ -139,8 +178,8 @@ dimension:
 
 1. **Research and fabrication** (done, milestone 3): the Packet Sniffer, the research screen, the Java mod's
    research nodes and working Chip and Nano Fabricators, so survival can build racks.
-2. **Gear:** fabricator-made tools and weapons with their own research trees, from a durability tier to powered,
-   upgradeable gear.
+2. **Gear** (in progress, milestone 4): lines of gear that grow from simple tools to powered, patched and overclocked
+   ones. The Switchblade line is done.
 3. **Save As:** digital storage (the Material Digitizer, Storage Terminal and Decompiler).
 4. **Logging In:** the JuicetersGrid dimension and your network's City, with more racks and compute.
 5. **Wearable Tech:** a modular digital suit, compiled in JuicetersGrid and materialized onto you in the Overworld
@@ -171,7 +210,8 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
 ### Layout
 
 - `tools/gen_content.py` regenerates `assets/` and `data/` from the NeoForge mod's resources
-  (`python -I tools/gen_content.py <path to the NeoForge project>`).
+  (`python -I tools/gen_content.py <path to the NeoForge project>`). `tools/gen_gear.py` draws this port's own gear
+  and Patch Bay, and holds the gear research nodes.
 - `src/`, by file:
   - `content.rs`: part stats.
   - `grid.rs`: networks.
@@ -185,7 +225,11 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
   - `research.rs`, `research_tree.rs`: research, the locked recipes, jobs and `/jg research`; the generated tree.
   - `research_screen.rs`: the research screen and its payloads.
   - `sniffer.rs`: the Packet Sniffer and Deep Packet Inspector.
-  - `fabricator.rs`: the Chip and Nano Fabricators.
+  - `fabricator.rs`: the Chip and Nano Fabricators, and the gear recipes.
+  - `gear.rs`: what a piece of gear remembers and what follows from it: versions, patches, power, heat and habits.
+  - `switchblade.rs`: the Switchblade in the game: folding, hitting, sweeping, digging, its keys and `/jg gear`.
+  - `gear_model.rs`: its folding model. `detached.rs`: the blades that fly off.
+  - `gear_panel.rs`: the Gear Panel and the heat gauge. `patch_bay.rs`: the Patch Bay.
   - `blocks.rs`: placement, the two-tall racks, tooltips and slot rules.
   - `lib.rs`: registration and hooks.
 
@@ -198,6 +242,9 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
   - Our blocks drop whole from explosions.
 - **Two-tall racks:** when the upper half is broken, the lower half is removed without its loot. So
   `on_destroyed_by_player` breaks the lower half itself.
+- **Don't open a menu right after `merge_data` on its block entity.** `merge_data` reloads the block entity, as
+  `/data merge` does, and the client then shows the player's inventory a slot off, or items twice. What the server holds
+  stays right. So the view a rack opens on is kept in memory instead.
 - **A menu has at most 256 data slots** (16-bit each). The rack's screens pack two part codes to a slot, and a
   module's priority into its power share.
 - **A menu's layout is fixed when it opens,** so the rack, module and panel screens are views of one menu, picked on
@@ -210,6 +257,12 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
 - **Block use hooks run on the server only.** The client goes on to use a held usable item (a bow-like hold) after
   a click that opened a menu. So the sniffer claims rack clicks in its item `use_on` (both sides), and the server
   tracks open menus with `player_container_open` and `player_container_close`.
+- **`InteractionResult::SuccessServer` swings the arm,** which starts the attack cooldown over. `Consume` doesn't.
+- **On a client, `living` only answers for the local player,** so a client can't ask whether a mob is alive.
+- **`playing()` is false while any screen is open,** the mod's own included.
+- **A `keybind` text finds only the game's own bindings:** a mod's shows its name, not its key. `mod_key` gives the key.
+- **B is Horizon's emote wheel** (`key.emote`). `all_keybinds()` lists every key in use.
+- **An item display can show any item model file,** through the `minecraft:item_model` component of its stack.
 - **`PlayerRef::container_menu` returns None for the acting player** inside item-use hooks.
 - **Locking a recipe:** `prepare_item_craft` results can't be taken, `crafting_changed` can't run in the player's own
   turn, and `container_menu` refuses crafting tables. So each researched recipe has a twin "research lock" recipe,

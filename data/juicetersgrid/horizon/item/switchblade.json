@@ -1,0 +1,26 @@
+{
+  "template": "minecraft:iron_sword",
+  "max_stack_size": 1,
+  "rarity": "common",
+  "components": {
+    "minecraft:max_damage": 500,
+    "minecraft:tool": {
+      "rules": [
+        {
+          "blocks": "minecraft:cobweb",
+          "speed": 15.0,
+          "correct_for_drops": true
+        },
+        {
+          "blocks": "#minecraft:sword_efficient",
+          "speed": 1.5
+        }
+      ],
+      "damage_per_block": 2,
+      "can_destroy_blocks_in_creative": false
+    },
+    "minecraft:enchantable": {
+      "value": 14
+    }
+  }
+}

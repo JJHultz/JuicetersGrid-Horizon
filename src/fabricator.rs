@@ -4,19 +4,24 @@
 //! the Chip Fabricator the tier-0 ones. Hoppers fill the inputs from the top and sides (each different input
 //! keeps to its own slot) and take from the bottom.
 //!
+//! It also makes gear (docs/GEAR.md): a Switchblade from a sword and a pickaxe, and each next version from the one
+//! before, which keeps its name, enchantments, patches and habits. Those recipes wait for the research of whoever
+//! opened the machine last.
+//!
 //! The network pays and runs jobs once a tick, after every member has reported, so a fabricator reads what
 //! the last solve gave it (its power, its cycles) at the start of its tick and reports again at the end.
 
 use std::sync::OnceLock;
 
 use mod_api::{
-    BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent, BlockPart, CanPlaceItemEvent, ClientHost, Host,
+    BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent, BlockPart, CanPlaceItemEvent, ClientHost, Compound, Host,
     ItemKey, ItemStack, MenuContainer, MenuPart, MenuSlotRulesEvent, ModContainer, Registrar, Screen,
-    ScreenDrawEvent, ScreenEvent, ServerHost,
+    ScreenDrawEvent, ScreenEvent, ServerHost, Tag,
 };
 
 use crate::grid::{self, JobRequest, Snapshot};
 use crate::util::{self, MOD, Saved, crt, slot};
+use crate::{gear, research};
 
 pub const CHIP: u8 = 0;
 pub const NANO: u8 = 1;
@@ -34,6 +39,7 @@ pub const NO_POWER: i32 = 2;
 pub const WAITING: i32 = 3;
 pub const FULL: i32 = 4;
 pub const NO_COMPUTE: i32 = 5;
+pub const NO_RESEARCH: i32 = 6;
 
 const KEY_PROGRESS: &str = "progress";
 const KEY_PROGRESS_RECIPE: &str = "progress_recipe";
@@ -42,6 +48,8 @@ const KEY_QUEUED_AT: &str = "queued_at";
 const KEY_READY: &str = "ready";
 const KEY_LAST_ADVANCED: &str = "last_advanced";
 const KEY_LAST_SHARE: &str = "last_share";
+/// Who opened it last, whose research its gear recipes go by.
+const KEY_USER: &str = "user";
 
 /// One fabricator recipe (`FabRecipe`): inputs taken from the three input slots in any arrangement, a stack
 /// out, and the compute one batch costs.
@@ -52,10 +60,13 @@ pub struct Recipe {
     pub count: u32,
     pub cycles: i64,
     pub tier: u8,
+    /// Gear: the node it needs. Its result keeps what its first input carries.
+    pub research: Option<&'static str>,
 }
 
-/// `FabRecipes.ALL`, first match wins. Tier 1 (Crystal Wafers, Nano Chips) needs the Nano Fabricator.
-pub const RECIPES: [Recipe; 4] = [
+/// `FabRecipes.ALL`, first match wins, then this port's gear. Tier 1 (Crystal Wafers, Nano Chips, version 3 gear)
+/// needs the Nano Fabricator.
+pub const RECIPES: [Recipe; 7] = [
     Recipe {
         id: "silicon_wafer",
         inputs: &[("juicetersgrid:silicon", 1)],
@@ -63,6 +74,7 @@ pub const RECIPES: [Recipe; 4] = [
         count: 4,
         cycles: 800,
         tier: CHIP,
+        research: None,
     },
     Recipe {
         id: "microchip",
@@ -71,6 +83,7 @@ pub const RECIPES: [Recipe; 4] = [
         count: 2,
         cycles: 4_000,
         tier: CHIP,
+        research: None,
     },
     Recipe {
         id: "crystal_wafer",
@@ -79,6 +92,7 @@ pub const RECIPES: [Recipe; 4] = [
         count: 2,
         cycles: 8_000,
         tier: NANO,
+        research: None,
     },
     Recipe {
         id: "nano_chip",
@@ -87,6 +101,38 @@ pub const RECIPES: [Recipe; 4] = [
         count: 2,
         cycles: 32_000,
         tier: NANO,
+        research: None,
+    },
+    Recipe {
+        id: "switchblade",
+        inputs: &[("minecraft:iron_sword", 1), ("minecraft:iron_pickaxe", 1), ("juicetersgrid:microchip", 4)],
+        output: "juicetersgrid:switchblade",
+        count: 1,
+        cycles: 8_000,
+        tier: CHIP,
+        research: Some("switchblade"),
+    },
+    Recipe {
+        id: "managed_switchblade",
+        inputs: &[("juicetersgrid:switchblade", 1), ("juicetersgrid:switch", 1), ("minecraft:diamond", 3)],
+        output: "juicetersgrid:managed_switchblade",
+        count: 1,
+        cycles: 40_000,
+        tier: CHIP,
+        research: Some("managed_switchblade"),
+    },
+    Recipe {
+        id: "core_switchblade",
+        inputs: &[
+            ("juicetersgrid:managed_switchblade", 1),
+            ("juicetersgrid:nano_chip", 8),
+            ("minecraft:netherite_ingot", 1),
+        ],
+        output: "juicetersgrid:core_switchblade",
+        count: 1,
+        cycles: 200_000,
+        tier: NANO,
+        research: Some("core_switchblade"),
     },
 ];
 
@@ -156,6 +202,23 @@ fn result(index: usize) -> Option<ItemStack> {
     ItemStack::new(keys().outputs[index], RECIPES[index].count)
 }
 
+/// Gear made from `from`: its name, its enchantments and everything gear remembers come along, its wear doesn't.
+fn upgraded(index: usize, from: &ItemStack) -> Option<ItemStack> {
+    let mut made = result(index)?;
+    let Some(version) = crate::switchblade::version_in(&made) else {
+        return Some(made);
+    };
+    let mut kept = from.components().map(|c| c.as_nbt().clone()).unwrap_or_default();
+    kept.retain(|key, _| !matches!(key.to_string_lossy().as_str(), "minecraft:damage" | "minecraft:tool"));
+    let _ = made.apply_components(&kept);
+    let mut gear = gear::read(&made, version);
+    // A new version comes with a full battery, shut, and cool.
+    gear.charge = gear.capacity(version);
+    (gear.open, gear.hot, gear.turbo, gear.detached, gear.heat) = (false, false, false, false, 0.0);
+    gear::write(&mut made, gear, version);
+    Some(made)
+}
+
 fn output_fits(host: &dyn Host, index: usize, out: Option<&ItemStack>) -> bool {
     let Some(made) = result(index) else {
         return false;
@@ -171,7 +234,8 @@ fn output_fits(host: &dyn Host, index: usize, out: Option<&ItemStack>) -> bool {
 
 /// Takes one batch's inputs from the input slots, first slot first, and adds the result to the output.
 fn craft(index: usize, items: &mut [Option<ItemStack>]) {
-    for (item, n) in &keys().inputs[index] {
+    let mut gear = None;
+    for (i, (item, n)) in keys().inputs[index].iter().enumerate() {
         let mut left = *n;
         for slot in items.iter_mut().take(OUTPUT) {
             if left == 0 {
@@ -182,13 +246,16 @@ fn craft(index: usize, items: &mut [Option<ItemStack>]) {
                     *slot = Some(stack);
                     continue;
                 }
+                if i == 0 && RECIPES[index].research.is_some() {
+                    gear = Some(stack.clone());
+                }
                 let take = left.min(stack.count());
                 left -= take;
                 *slot = stack.shrink(take);
             }
         }
     }
-    let Some(made) = result(index) else {
+    let Some(made) = gear.map_or_else(|| result(index), |from| upgraded(index, &from)) else {
         return;
     };
     items[OUTPUT] = match items[OUTPUT].take() {
@@ -257,6 +324,7 @@ impl BlockEntityPart for FabricatorPart {
 
         // `advanceJob`: the cycles build the loaded recipe's batches.
         let mut items = std::mem::take(&mut event.entity.items);
+        let user = saved.string(KEY_USER).and_then(|u| u128::from_str_radix(&u, 16).ok()).unwrap_or(0);
         let loaded = find(&items[..OUTPUT], tier);
         if loaded.map(|i| RECIPES[i].id) != progress_recipe.as_deref() {
             progress = 0.0;
@@ -291,7 +359,8 @@ impl BlockEntityPart for FabricatorPart {
             progress = 0.0;
             progress_recipe = found.map(|i| RECIPES[i].id.to_owned());
         }
-        let now_ready = found.is_some_and(|r| output_fits(host_ref, r, items[OUTPUT].as_ref()));
+        let allowed = found.is_none_or(|r| RECIPES[r].research.is_none_or(|node| research::server_knows(&*host, user, node)));
+        let now_ready = allowed && found.is_some_and(|r| output_fits(host_ref, r, items[OUTPUT].as_ref()));
         if now_ready && !ready {
             queued_at = now;
         }
@@ -320,6 +389,7 @@ impl BlockEntityPart for FabricatorPart {
         let running = last_advanced >= now - 1;
         let state = match found {
             None => IDLE,
+            Some(_) if !allowed => NO_RESEARCH,
             Some(_) if !ready => FULL,
             Some(_) if power_fraction < 0.999 => NO_POWER,
             Some(_) if running => RUNNING,
@@ -374,6 +444,19 @@ impl BlockEntityPart for FabricatorPart {
     }
 }
 
+/// A player opened the machine at `pos`: its gear recipes go by their research now.
+pub fn opened(host: &mut dyn ServerHost, player: u128, pos: [i32; 3]) {
+    let Some(level) = host.player(player).and_then(|p| p.level(&*host)) else {
+        return;
+    };
+    let Some(entity) = host.block_entity(level, pos) else {
+        return;
+    };
+    let mut data = Compound::new();
+    data.insert(KEY_USER.into(), Tag::String(format!("{player:x}").as_str().into()));
+    let _ = entity.merge_data(host, data);
+}
+
 /// The menu's slots take what the hoppers may put in, and nothing goes into the output.
 pub struct FabricatorMenuPart {
     pub tier: u8,
@@ -395,6 +478,8 @@ const OUT_XY: [f32; 2] = [80.0, 35.0];
 const ARROW: [f32; 4] = [46.0, 35.0, 24.0, 16.0];
 const CRT_X: f32 = 104.0;
 const CRT_Y: f32 = 17.0;
+/// How wide a line on it can be.
+const CRT_TEXT: f32 = 60.0;
 
 fn draw(host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>, tier: u8) {
     let [ox, oy] = event.origin;
@@ -423,6 +508,7 @@ fn draw(host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>, tier: u8) {
         WAITING => ("JOB QUEUED", crt::AMBER),
         FULL => ("OUTPUT FULL", crt::AMBER),
         NO_COMPUTE => ("NO COMPUTE", crt::AMBER),
+        NO_RESEARCH => ("NO RESEARCH", crt::AMBER),
         _ => ("IDLE", crt::GREEN),
     };
     util::crt_line(draw, &format!("> {label}"), [x, y], color);
@@ -431,18 +517,38 @@ fn draw(host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>, tier: u8) {
         Some(r) => {
             let path = r.output.split(':').nth(1).unwrap_or(r.output);
             let mut name = crate::server_rack::tr(host, &format!("item.{MOD}.{path}"), &[]).to_uppercase();
-            name = name.chars().take(11).collect();
-            util::crt_line(draw, &format!("{name} x{}", r.count), [x, y], crt::GREEN);
-            y += crt::LINE;
+            if let Some(node) = r.research {
+                // Gear, one at a time: its name, and what to research first.
+                for line in crate::research_screen::wrap_px(draw, &name, CRT_TEXT, "", 2) {
+                    util::crt_line(draw, &line, [x, y], crt::GREEN);
+                    y += crt::LINE;
+                }
+                if state == NO_RESEARCH {
+                    let title = research::by_id(node).map(|n| crate::server_rack::tr(host, &n.name_key(), &[]));
+                    let text = format!("NEEDS {}", title.unwrap_or_default().to_uppercase());
+                    for line in crate::research_screen::wrap_px(draw, &text, CRT_TEXT, "", 2) {
+                        util::crt_line(draw, &line, [x, y], crt::DIM);
+                        y += crt::LINE;
+                    }
+                }
+            } else {
+                name = name.chars().take(11).collect();
+                util::crt_line(draw, &format!("{name} x{}", r.count), [x, y], crt::GREEN);
+                y += crt::LINE;
+            }
+            if state != NO_RESEARCH {
             let time = if state == RUNNING { format!("  {}:{:02}", eta / 60, eta % 60) } else { String::new() };
             util::crt_line(draw, &format!("{}%{time}", permille / 10), [x, y], crt::GREEN);
             y += crt::LINE;
             util::crt_line(draw, &format!("{}K CYC", java_double(r.cycles as f64 / 1000.0)), [x, y], crt::DIM);
             y += crt::LINE;
-            util::crt_line(draw, &format!("{} cyc/t", util::fixed1(share)), [x, y], crt::DIM);
+            if r.research.is_none() {
+                util::crt_line(draw, &format!("{} cyc/t", util::fixed1(share)), [x, y], crt::DIM);
+            }
+            }
         }
         None => {
-            for line in ["LOAD SILICON", "OR A WAFER,", "2 WIRE + GOLD"] {
+            for line in ["LOAD SILICON", "OR A WAFER,", "2 WIRE + GOLD", "OR GEAR"] {
                 util::crt_line(draw, line, [x, y], crt::DIM);
                 y += crt::LINE;
             }
@@ -471,6 +577,12 @@ mod tests {
         assert_eq!((by_id("crystal_wafer").tier, by_id("crystal_wafer").cycles), (NANO, 8_000));
         assert_eq!((by_id("nano_chip").tier, by_id("nano_chip").cycles), (NANO, 32_000));
         assert_eq!((POWER, NANO_POWER), (24, 64));
+        // Gear: one at a time, from the version before, once it's researched.
+        for (id, from) in [("managed_switchblade", "switchblade"), ("core_switchblade", "managed_switchblade")] {
+            let r = by_id(id);
+            assert_eq!((r.inputs[0], r.count), ((format!("{MOD}:{from}").as_str(), 1), 1));
+            assert!(research::by_id(r.research.unwrap()).is_some_and(|n| n.unlocks.contains(&id)));
+        }
     }
 
     #[test]

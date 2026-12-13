@@ -570,6 +570,22 @@ fn remember(side: LoopSide, player: u128, r: &Research) {
     known()[side_index(side)].insert(player, r.unlocked.clone());
 }
 
+/// Whether a player, here or not, has researched `node`: what a machine left running by them goes by.
+pub fn server_knows(host: &dyn ServerHost, player: u128, node: &str) -> bool {
+    if player == 0 {
+        return false;
+    }
+    let server = side_index(LoopSide::Server);
+    if let Some(unlocked) = known()[server].get(&player) {
+        return unlocked.contains(node);
+    }
+    // Gone since before the world was opened: the world's copy, read once.
+    let unlocked = stored(host, player).unwrap_or_default().unlocked;
+    let has = unlocked.contains(node);
+    known()[server].insert(player, unlocked);
+    has
+}
+
 /// A player joined: what they've researched, for their crafting grids.
 pub fn player_joined(host: &mut dyn ServerHost, player: u128) {
     let mut r = of(host, player);
@@ -1054,13 +1070,15 @@ mod tests {
 
     #[test]
     fn the_tree_hangs_together() {
-        assert_eq!(nodes().len(), 51);
+        assert_eq!(nodes().iter().filter(|n| n.tree == 0).count(), 51);
+        assert_eq!(nodes().iter().filter(|n| n.tree == 1).count(), 13);
         assert_eq!(nodes()[0].id, ROOT);
         for (i, n) in nodes().iter().enumerate() {
             assert_eq!(n.index(), i);
             for r in n.requires {
                 let req = by_id(r).unwrap_or_else(|| panic!("{} needs unknown {r}", n.id));
                 assert!(req.index() < i || req.col < n.col, "{} needs {r} from further right", n.id);
+                assert!(req.tree <= n.tree, "{} needs {r} from a later tab", n.id);
             }
         }
         assert_eq!(by_id("server_room").map(|n| (n.data_kb, n.cycles)), Some((96, 240_000)));

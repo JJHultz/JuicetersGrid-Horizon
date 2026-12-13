@@ -13,6 +13,7 @@
     "juicetersgrid:storage_terminal",
     "juicetersgrid:decompiler",
     "juicetersgrid:io_port",
-    "juicetersgrid:nano_fabricator"
+    "juicetersgrid:nano_fabricator",
+    "juicetersgrid:patch_bay"
   ]
 }

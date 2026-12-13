@@ -1,4 +1,4 @@
-//! JuicetersGrid for Horizon, milestones 1 ("Foundation") and 2 ("Server Racks").
+//! JuicetersGrid for Horizon: the foundation, Server Racks, research and fabrication, and the first line of gear.
 //!
 //! The blocks, items, art, names, recipes and loot are the `assets/` and `data/` beside `src/` (generated
 //! from the NeoForge mod by `tools/gen_content.py`). The code here is what those can't say:
@@ -9,15 +9,25 @@
 //! - [`server_rack`], [`modules`], [`rack_screen`], [`rack_commands`]: the Server Rack, its ten U of rack modules,
 //!   their screens and panels, and the `/jg rack` commands;
 //! - [`grid`]: rack networks joined by PoE Cable, the power they share each tick, compute units and switches;
+//! - [`data`], [`research`], [`research_tree`], [`research_screen`], [`sniffer`]: data on drives, the research trees and
+//!   their screen, the locked recipes, and the Packet Sniffer;
+//! - [`fabricator`]: the Chip and Nano Fabricators;
+//! - [`gear`], [`switchblade`], [`gear_model`], [`gear_panel`], [`detached`], [`patch_bay`]: the Switchblade line, and the
+//!   bench that charges, repairs and patches it (see `docs/GEAR.md`);
 //! - [`blocks`]: facing on placement, the two-block-tall racks, part tooltips and slot rules.
 
 mod blocks;
 mod content;
 mod data;
+mod detached;
 mod fabricator;
+mod gear;
+mod gear_model;
+mod gear_panel;
 mod grid;
 mod json;
 mod modules;
+mod patch_bay;
 mod power;
 mod rack;
 mod rack_commands;
@@ -27,15 +37,20 @@ mod research_screen;
 mod research_tree;
 mod server_rack;
 mod sniffer;
+mod switchblade;
 mod util;
 
 use mod_api::{
+    GuiLayerPostEvent, ScreenKeyPressedPreEvent,
     self, BlockDropsEvent, Command, CommandArgumentValue, CommandSource, Flow, Hooks, HostSide, LevelHost, LevelTickPostEvent,
     ClientHost, ClientTickPostEvent, ComponentTypesEvent, CraftingRecipeChoiceEvent, ItemCraftedEvent, LoopContext, PlayerLoggedInEvent,
     LivingEntityUseItemFinishEvent, LivingEntityUseItemStartEvent, PlayerContainerCloseEvent, PlayerContainerOpenEvent,
     PlayerSaveToFileEvent, RegisterCommandsEvent, RegisterParticleProvidersEvent, Registrar, ScreenMouseButtonPressedPreEvent,
     ScreenMouseButtonReleasedPreEvent, ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent,
     RegistrationContext, RunModCommandEvent, ServerHost, Text, WorldLifecycleEvent,
+    AttackEntityEvent, BreakBlockEvent, GetEnchantmentLevelEvent, ItemAttributeModifierEvent, ItemModelRangePropertyEvent,
+    LevelRandomHost, LivingDeathEvent, LivingIncomingDamageEvent, PlayerBreakSpeedEvent, PlayerDestroyedBlockEvent,
+    RegisterRangeSelectItemModelPropertyEvent, RegisterSpecialModelRendererEvent, SweepAttackEvent,
 };
 
 use crate::power::{PowerKind, PowerPart};
@@ -122,6 +137,18 @@ impl Hooks for Mod {
         }
         fabricator::register(registrar);
 
+        // The Patch Bay: a slot for the gear, a slot for a spare part, and the part that charges and repairs.
+        let bay = registrar.block_key(&id(patch_bay::BLOCK));
+        registrar.block_container(&bay, patch_bay::container());
+        registrar.block_part(bay, blocks::FacingPart);
+        let entity = registrar.block_entity_type(patch_bay::BLOCK).blocks(&[patch_bay::BLOCK]).build();
+        if let Err(error) = registrar.block_entity_part(&entity, patch_bay::PatchBayPart) {
+            context.refuse(&error.to_string());
+        }
+        registrar.menu_part(patch_bay::MENU, patch_bay::PatchBayMenuPart);
+        patch_bay::register(registrar);
+        network.members.insert(bay, true);
+
         for machine in LATER_MACHINES {
             let block = registrar.block_key(&id(machine));
             registrar.block_part(block, blocks::FacingPart);
@@ -151,6 +178,7 @@ impl Hooks for Mod {
         }
         sniffer::set_particle_key(registrar.particle_key(sniffer::PARTICLE));
         research_screen::register(registrar);
+        switchblade::register(registrar);
 
         server_rack::set_keys(server_rack::Keys {
             parts: part_items,
@@ -173,6 +201,70 @@ impl Hooks for Mod {
         grid::solve(host, event.level);
         let now = event.level.game_time(&*host).unwrap_or(0);
         research_screen::tick(host, now);
+        switchblade::tick(host, event.level);
+    }
+
+    // --- gear (docs/GEAR.md) ---
+
+    fn item_attribute_modifier(&self, event: &mut ItemAttributeModifierEvent<'_>) {
+        switchblade::attributes(event);
+    }
+
+    fn get_enchantment_level(&self, event: &mut GetEnchantmentLevelEvent<'_>) {
+        switchblade::enchantments(event);
+    }
+
+    fn player_break_speed(&self, host: HostSide, event: &mut PlayerBreakSpeedEvent) -> Flow {
+        switchblade::dig_speed(host, event);
+        Flow::Continue
+    }
+
+    fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {
+        switchblade::break_block(host, event)
+    }
+
+    fn player_destroyed_block(&self, host: &mut dyn ServerHost, event: &mut PlayerDestroyedBlockEvent) {
+        switchblade::destroyed(host, event);
+    }
+
+    fn attack_entity(&self, host: &mut dyn ServerHost, event: &mut AttackEntityEvent<'_>) -> Flow {
+        switchblade::attack_entity(host, event);
+        Flow::Continue
+    }
+
+    fn sweep_attack(&self, host: HostSide, event: &mut SweepAttackEvent<'_>) -> Flow {
+        switchblade::sweep_attack(host, event);
+        Flow::Continue
+    }
+
+    fn living_incoming_damage(&self, _level: &mut dyn LevelRandomHost, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
+        switchblade::incoming_damage(event);
+        Flow::Continue
+    }
+
+    fn living_death(&self, host: &mut dyn ServerHost, event: &mut LivingDeathEvent<'_>) -> Flow {
+        switchblade::died(host, event);
+        Flow::Continue
+    }
+
+    fn register_special_model_renderer(
+        &self,
+        _context: &RegistrationContext,
+        event: &mut RegisterSpecialModelRendererEvent<'_>,
+    ) {
+        event.renderers.register(gear_model::RENDERER.into(), std::sync::Arc::new(gear_model::Renderer));
+    }
+
+    fn register_range_select_item_model_property(
+        &self,
+        _context: &RegistrationContext,
+        event: &mut RegisterRangeSelectItemModelPropertyEvent<'_>,
+    ) {
+        event.properties.push(gear_model::PROPERTY.into());
+    }
+
+    fn item_model_range_property(&self, host: &dyn ClientHost, event: &mut ItemModelRangePropertyEvent<'_>) {
+        gear_model::property(host, event);
     }
 
     /// A grid holding a research-locked recipe: the recipe for a player who has the research, else the lock.
@@ -186,8 +278,11 @@ impl Hooks for Mod {
         }
     }
 
-    fn player_container_open(&self, _host: &mut dyn ServerHost, event: &mut PlayerContainerOpenEvent<'_>) {
+    fn player_container_open(&self, host: &mut dyn ServerHost, event: &mut PlayerContainerOpenEvent<'_>) {
         sniffer::menu_opened(event.player);
+        if let Some(pos) = event.pos.filter(|_| [fabricator::CHIP, fabricator::NANO].iter().any(|t| event.menu == fabricator::menu(*t))) {
+            fabricator::opened(host, event.player, pos);
+        }
     }
 
     fn player_container_close(&self, _host: &mut dyn ServerHost, event: &mut PlayerContainerCloseEvent<'_>) {
@@ -197,10 +292,23 @@ impl Hooks for Mod {
     /// The research screen (the mod's own screen): drawn over the world, its input taken here.
     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
         research_screen::render(host, event);
+        gear_panel::render(host, event);
     }
 
     fn screen_mouse_button_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
-        research_screen::mouse_pressed(host, event)
+        match gear_panel::mouse_pressed(host, event) {
+            Flow::Continue => research_screen::mouse_pressed(host, event),
+            flow => flow,
+        }
+    }
+
+    fn screen_key_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
+        gear_panel::key_pressed(host, event)
+    }
+
+    /// Gear's heat, under the crosshair.
+    fn gui_layer_post(&self, host: &dyn ClientHost, event: &mut GuiLayerPostEvent<'_>) {
+        gear_panel::hud(host, event);
     }
 
     fn screen_mouse_button_released_pre(
@@ -238,9 +346,10 @@ impl Hooks for Mod {
         event.providers.register(sniffer::PARTICLE.to_owned(), std::sync::Arc::new(sniffer::DataBit));
     }
 
-    /// The Java mod's item components this port uses.
+    /// The Java mod's item components this port uses, and what gear remembers.
     fn component_types(&self, _context: &RegistrationContext, event: &mut ComponentTypesEvent<'_>) {
         event.types.push(data::STORED_KB.to_owned());
+        event.types.push(gear::GEAR.to_owned());
     }
 
     fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
@@ -254,6 +363,8 @@ impl Hooks for Mod {
     fn client_tick_post(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPostEvent) {
         research::client_tick(host);
         research_screen::client_tick(host);
+        switchblade::client_tick(host);
+        gear_panel::client_tick(host);
     }
 
     /// A two-tall rack drops once, from its lower half: its upper half drops nothing (the loot tables can't
@@ -276,6 +387,7 @@ impl Hooks for Mod {
         research::forget_all();
         sniffer::forget_menus();
         research_screen::forget_all();
+        switchblade::forget_all();
     }
 
     fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
@@ -283,6 +395,7 @@ impl Hooks for Mod {
         event.commands.extend(rack_commands::usages());
         event.commands.extend(research::usages());
         event.commands.extend(sniffer::usages());
+        event.commands.extend(switchblade::usages());
     }
 
     fn run_mod_command(&self, host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flow {
@@ -334,6 +447,11 @@ impl Hooks for Mod {
             kb: integer("kb").map(i64::from),
             source: player.map(|p| p.uuid()),
         };
+        let (kit, key) = (word("kit"), word("key"));
+        if let Some(text) = switchblade::run(host, &literals, kit.as_deref(), key.as_deref(), integer("value"), player) {
+            let _ = host.commands().feedback(text);
+            return Flow::Cancel;
+        }
         let sniffed = sniffer::run(host, &literals, integer("kb").map(i64::from), player.map(|p| p.uuid()));
         if let Some(text) = sniffed.or_else(|| research::run(host, &literals, &research_args)) {
             let _ = host.commands().feedback(text);
