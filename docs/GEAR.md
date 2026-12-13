@@ -1,17 +1,19 @@
 # Gear plan (milestone 4)
 
 **Built so far:** steps 1 and 2: the Switchblade, Microkernel, Patch Cable, Safe Boots and Num Pad lines, with the
-Patch Bay, the Gear Panel and a research tab for each line. The rest is a plan, and its numbers are starting points.
+Laser Printer, the Patch Bay, the Gear Panel and a research tab for each line. The rest is a plan, and its numbers are
+starting points.
 
 The idea: you craft a piece of gear once, then keep improving that same piece for the rest of the game. There are
 19 of these **lines**, and each one starts simple.
 
 ## How a line grows
 
-1. **Versions.** Every line has three: v1 (terminal era), v2 (rackmount era) and v3 (modern era). To move up, put your
-   gear back into a fabricator with better parts. It comes out with a new look, and keeps its name, patches and habits.
+1. **Versions.** Every line has three: v1 (terminal era), v2 (rackmount era) and v3 (modern era). The
+   **Laser Printer** makes v1: pick a blueprint, and its lasers build it in 15 seconds. To move up, put your gear on the
+   **Patch Bay** with better parts. It gets a new look, and keeps its name, patches and habits.
 2. **Patches.** Small upgrades between versions: v1.1, v1.2 and so on. You research a patch, then fit it at the
-   **Patch Bay**, a new block that also charges and repairs gear.
+   Patch Bay, which also charges and repairs gear.
 3. **A fork.** At v2 you pick one of two directions. You can switch later, for a price. At v3 the two merge and you get
    both.
 4. **Power and overclocking.** From v2, gear runs on power and takes the same parts as your racks:
@@ -163,7 +165,7 @@ Most of the first list is still here, as versions, patches and forks.
 |---|---|---|---|---|
 | **Brute Force → Dictionary Attack → Rainbow Table** | Mace. Each hit in a row on one target does more | Remembers the mobs it has beaten and starts stronger against them | *Stack Smash* slams a shockwave, or *Password Spray* spreads your streak to mobs nearby | Both at once |
 | **Lag Spike → Packet Loss → Time Out** | Spear. The target stutters back to where it was a second ago | Some of the target's hits don't land | *Latency* delivers damage late, with interest, or *Throttle* slows everything round the target | Freezes a whole group |
-| **Dot Matrix → Inkjet → Laser Printer** | Shotgun that sprays copper pins | Rapid spray in four inks, each with its own effect | *Draft Mode* shoots faster, or *Best Quality* fires one heavy long-range shot | A beam that burns hotter the longer it's on target |
+| **Dot Matrix → Inkjet → Thermal Printer** | Shotgun that sprays copper pins | Rapid spray in four inks, each with its own effect | *Draft Mode* shoots faster, or *Best Quality* fires one heavy long-range shot | A beam that burns hotter the longer it's on target |
 | **Laser Pointer → Dangling Pointer → Null Pointer** | Mobs chase the dot | Picks a mob up and dangles it | *Man in the Middle* turns two mobs on each other, or *Bubble Sort* lines them up from weakest to strongest | Points at something and it's gone |
 | **Fork Bomb → Logic Bomb → Zero Day** | Throw it, it splits in two, then splits again. Refills instead of being used up | You choose what sets it off | *Zip Bomb* digs and piles up the drops, or *Garbage Collector* drags mobs and items together | Both, in any order you like |
 | **Personal Firewall → Packet Filter → DMZ** | Shield. Whatever hits it catches fire | Stops arrows from every side while raised | *Bounce* sends shots back, or *Buffer Overflow* stores hits and lets them out as a shockwave | A dome that covers everyone near you |

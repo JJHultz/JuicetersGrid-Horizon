@@ -1,8 +1,10 @@
 //! How the mod's blocks sit in the world: facing the player who placed them, the two-block-tall racks,
 //! and the item side of things (part tooltips, what slots take).
 
+use std::sync::OnceLock;
+
 use mod_api::{
-    BlockPart, BlockUpdateFlags, ClientHost, Host, InteractionResult, ItemPart, LevelHost, LevelTicksHost,
+    BlockClick, BlockKey, BlockPart, BlockUpdateFlags, ClientHost, Host, InteractionResult, ItemPart, LevelHost, LevelTicksHost,
     MenuContainer, MenuPart, MenuSlotRulesEvent, OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PistonPushReactionEvent, PushReaction,
     ServerHost, StateForPlacementEvent, Text, TooltipEvent, UpdateShapeEvent, UseWithoutItemEvent,
 };
@@ -48,6 +50,25 @@ fn open_menu_at(host: &mut dyn ServerHost, player: u128, pos: [i32; 3]) -> Optio
         Ok(true) => Some(InteractionResult::Success),
         _ => None,
     }
+}
+
+/// The machines that open a screen when they're used.
+static MACHINES: OnceLock<Vec<BlockKey>> = OnceLock::new();
+
+pub fn set_machines(blocks: Vec<BlockKey>) {
+    let _ = MACHINES.set(blocks);
+}
+
+/// On the client: whether this click opens one of them. Only the server runs their use, so the game's client takes the
+/// click for unused and uses the held item as well (boots are put on, food is eaten) unless it's told otherwise.
+pub fn opens(host: &dyn ClientHost, click: &BlockClick<'_>) -> bool {
+    let Some(me) = host.local_player().map(|p| p.entity()) else {
+        return false;
+    };
+    let block = me.level(host).and_then(|level| level.block(host, click.pos));
+    click.stack.is_some()
+        && me.is_shift_key_down(host) != Some(true)
+        && block.is_some_and(|block| MACHINES.get().is_some_and(|m| m.contains(&block)))
 }
 
 /// A two-block-tall rack (`RackBlock`): placed only with room above, its upper half added after it, and

@@ -1,0 +1,94 @@
+{
+  "variants": {
+    "facing=north,half=lower,status=off": {
+      "model": "juicetersgrid:block/laser_printer_lower"
+    },
+    "facing=north,half=lower,status=on": {
+      "model": "juicetersgrid:block/laser_printer_lower_on"
+    },
+    "facing=north,half=lower,status=hot": {
+      "model": "juicetersgrid:block/laser_printer_lower_on"
+    },
+    "facing=north,half=upper,status=off": {
+      "model": "juicetersgrid:block/laser_printer_upper"
+    },
+    "facing=north,half=upper,status=on": {
+      "model": "juicetersgrid:block/laser_printer_upper_on"
+    },
+    "facing=north,half=upper,status=hot": {
+      "model": "juicetersgrid:block/laser_printer_upper_on"
+    },
+    "facing=east,half=lower,status=off": {
+      "model": "juicetersgrid:block/laser_printer_lower",
+      "y": 90
+    },
+    "facing=east,half=lower,status=on": {
+      "model": "juicetersgrid:block/laser_printer_lower_on",
+      "y": 90
+    },
+    "facing=east,half=lower,status=hot": {
+      "model": "juicetersgrid:block/laser_printer_lower_on",
+      "y": 90
+    },
+    "facing=east,half=upper,status=off": {
+      "model": "juicetersgrid:block/laser_printer_upper",
+      "y": 90
+    },
+    "facing=east,half=upper,status=on": {
+      "model": "juicetersgrid:block/laser_printer_upper_on",
+      "y": 90
+    },
+    "facing=east,half=upper,status=hot": {
+      "model": "juicetersgrid:block/laser_printer_upper_on",
+      "y": 90
+    },
+    "facing=south,half=lower,status=off": {
+      "model": "juicetersgrid:block/laser_printer_lower",
+      "y": 180
+    },
+    "facing=south,half=lower,status=on": {
+      "model": "juicetersgrid:block/laser_printer_lower_on",
+      "y": 180
+    },
+    "facing=south,half=lower,status=hot": {
+      "model": "juicetersgrid:block/laser_printer_lower_on",
+      "y": 180
+    },
+    "facing=south,half=upper,status=off": {
+      "model": "juicetersgrid:block/laser_printer_upper",
+      "y": 180
+    },
+    "facing=south,half=upper,status=on": {
+      "model": "juicetersgrid:block/laser_printer_upper_on",
+      "y": 180
+    },
+    "facing=south,half=upper,status=hot": {
+      "model": "juicetersgrid:block/laser_printer_upper_on",
+      "y": 180
+    },
+    "facing=west,half=lower,status=off": {
+      "model": "juicetersgrid:block/laser_printer_lower",
+      "y": 270
+    },
+    "facing=west,half=lower,status=on": {
+      "model": "juicetersgrid:block/laser_printer_lower_on",
+      "y": 270
+    },
+    "facing=west,half=lower,status=hot": {
+      "model": "juicetersgrid:block/laser_printer_lower_on",
+      "y": 270
+    },
+    "facing=west,half=upper,status=off": {
+      "model": "juicetersgrid:block/laser_printer_upper",
+      "y": 270
+    },
+    "facing=west,half=upper,status=on": {
+      "model": "juicetersgrid:block/laser_printer_upper_on",
+      "y": 270
+    },
+    "facing=west,half=upper,status=hot": {
+      "model": "juicetersgrid:block/laser_printer_upper_on",
+      "y": 270
+    }
+  }
+}

@@ -108,7 +108,7 @@ LANG = {
     "gear_panel.cap": "%s: %s  Lv %s  %s s",
     "gear_panel.cap.next": "Next level in %s uses.",
     "gear_panel.cap.empty": "Click a keycap below to fit it",
-    "gear_panel.cap.no_spare": "No keycaps on you. A fabricator makes them.",
+    "gear_panel.cap.no_spare": "No keycaps on you. A Laser Printer makes them.",
     "gear_panel.cap.take": "Take out",
     "gear_panel.cap.combo": "Combo",
 }

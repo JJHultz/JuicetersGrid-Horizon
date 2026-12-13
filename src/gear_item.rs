@@ -178,6 +178,67 @@ pub fn change(host: &mut dyn ServerHost, player: PlayerRef, line: Line, change: 
     player.update_inventory_slot(host, slot, stack).is_ok()
 }
 
+/// A new piece of `kind` made from `from`: its name, its enchantments and everything gear remembers come along, its
+/// wear doesn't.
+pub fn made_from(kind: Kind, from: &ItemStack) -> Option<ItemStack> {
+    let mut made = ItemStack::new(item(kind)?, 1)?;
+    let mut kept = from.components().map(|c| c.as_nbt().clone()).unwrap_or_default();
+    kept.retain(|key, _| !matches!(key.to_string_lossy().as_str(), "minecraft:damage" | "minecraft:tool"));
+    let _ = made.apply_components(&kept);
+    let mut gear = gear::read(&made, kind);
+    // A new version comes with a full battery, shut, and cool.
+    gear.charge = gear.capacity(kind);
+    (gear.form, gear.hot, gear.turbo, gear.detached, gear.heat) = (0, false, false, false, 0.0);
+    gear::write(&mut made, gear, kind);
+    Some(made)
+}
+
+/// How many of an item there are in some stacks.
+pub fn count(stacks: &[ItemStack], item: ItemKey) -> u32 {
+    stacks.iter().filter(|s| s.item() == item).map(|s| s.count()).sum()
+}
+
+pub fn can_pay(stacks: &[ItemStack], costs: &[(ItemKey, u32)]) -> bool {
+    costs.iter().all(|(item, n)| count(stacks, *item) >= *n)
+}
+
+/// Takes materials from the player's main inventory and answers them, in the order of `costs`; a player in creative
+/// keeps theirs. `None`, and nothing taken, when there aren't enough.
+pub fn pay(host: &mut dyn ServerHost, player: PlayerRef, costs: &[(ItemKey, u32)]) -> Option<Vec<ItemStack>> {
+    if player.has_infinite_materials(&*host) == Some(true) {
+        return costs.iter().map(|(item, n)| ItemStack::new(*item, *n)).collect();
+    }
+    let mut slots: Vec<(u32, Option<ItemStack>)> =
+        player.inventory_slots(&*host)?.into_iter().filter(|(i, _)| *i < 36).map(|(i, s)| (i, Some(s))).collect();
+    let stacks: Vec<ItemStack> = slots.iter().filter_map(|(_, s)| s.clone()).collect();
+    if !can_pay(&stacks, costs) {
+        return None;
+    }
+    let mut taken = Vec::with_capacity(costs.len());
+    for (item, n) in costs {
+        let mut left = *n;
+        let mut got: Option<ItemStack> = None;
+        for (i, slot) in &mut slots {
+            let Some(stack) = slot.take_if(|s| left > 0 && s.item() == *item) else {
+                continue;
+            };
+            let take = left.min(stack.count());
+            left -= take;
+            got = match got {
+                None => stack.clone().shrink(stack.count() - take),
+                Some(mut got) => {
+                    let _ = got.grow(take);
+                    Some(got)
+                }
+            };
+            *slot = stack.shrink(take);
+            player.set_inventory_slot(host, *i, slot.clone()).ok()?;
+        }
+        taken.push(got?);
+    }
+    Some(taken)
+}
+
 /// Wears the piece of `line` that `player` uses, wherever it is. It stops one short of breaking ([`GearPart`]).
 pub fn wear(host: &mut dyn ServerHost, player: PlayerRef, line: Line, n: i32) {
     let Some(slot) = slot_of(&*host, player, line) else {

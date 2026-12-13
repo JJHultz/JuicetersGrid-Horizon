@@ -14,6 +14,7 @@
     "juicetersgrid:decompiler",
     "juicetersgrid:io_port",
     "juicetersgrid:nano_fabricator",
-    "juicetersgrid:patch_bay"
+    "juicetersgrid:patch_bay",
+    "juicetersgrid:laser_printer"
   ]
 }

@@ -1,7 +1,7 @@
 //! Gear that keeps growing (docs/GEAR.md): what a piece of gear remembers, and the numbers it works by.
 //!
 //! Everything is one component on the stack, `juicetersgrid:gear`, so it goes wherever the gear goes: into a chest,
-//! to another player, back into a fabricator for its next version. Which line it is and which version is the item
+//! to another player, onto the Patch Bay for its next version. Which line it is and which version is the item
 //! itself ([`Kind`]). Nothing here asks the game anything; [`crate::gear_item`] and each line's own module do that.
 
 use std::collections::{BTreeMap, BTreeSet};

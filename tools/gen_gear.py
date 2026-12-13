@@ -12,6 +12,7 @@ import gear_microkernel
 import gear_num_pad
 import gear_patch_cable
 import gear_safe_boots
+import laser_printer
 from gear_draw import BOTTOM, MOD, beige_panel, folding_item, in_hand, mirror, part, save_part, write_json
 
 # Every line of gear but the Switchblade has a file of its own: its items (GEAR), patches, research, words and art.
@@ -48,8 +49,9 @@ for line in LINES:
 # The gear research tab: (id, column, row, KB, cycles, needs, icon, what it unlocks, title, what it's about).
 # Version 1's patches, then version 2's forks and patches, hang off the line from one version to the next.
 NODES = [
-    ("switchblade", 0, 1, 64, 120_000, ["rack_em_up"], "switchblade", ["switchblade", "patch_bay"], "Double-Edged",
-     "A sword with two hinges. Fold it open and it mines and sweeps. A fabricator makes it; a Patch Bay looks after it."),
+    ("switchblade", 0, 1, 64, 120_000, ["rack_em_up"], "switchblade",
+     ["switchblade", "laser_printer", "patch_bay"], "Double-Edged",
+     "A sword with two hinges. Fold it open and it mines and sweeps. A Laser Printer makes it; a Patch Bay upgrades it."),
     ("oiled_hinges", 1, 0, 48, 100_000, ["switchblade"], "minecraft:slime_ball", ["oiled_hinges"], "Hinge Benefits",
      "Folds twice as fast, and the first hit after a fold does 50% more damage."),
     ("wide_arc", 1, 2, 64, 140_000, ["switchblade"], "minecraft:iron_sword", ["wide_arc"], "Arc Angle",
@@ -288,6 +290,12 @@ def lang():
         f"{MOD}.patch_bay.built_in": "Built in",
         f"{MOD}.patch_bay.locked": "Locked",
         f"{MOD}.patch_bay.open": "Open",
+        f"{MOD}.patch_bay.upgrade": "Upgrade",
+        f"{MOD}.patch_bay.latest": "Latest",
+        f"{MOD}.patch_bay.version.2": "Stronger. It runs on power and takes rack parts.",
+        f"{MOD}.patch_bay.version.3": "Stronger still, and both of its big patches come built in.",
+        f"{MOD}.patch_bay.version.latest": "It's the latest version.",
+        f"{MOD}.patch_bay.version.locked": "Research %s first.",
         f"{MOD}.patch_bay.v2": "Needs V2",
         f"{MOD}.patch_bay.v3": "Needs V3",
         f"{MOD}.patch_bay.part.later": "Version 2 and up run on rack parts.",
@@ -299,6 +307,7 @@ def lang():
         f"{MOD}.patch_bay.part.power.has": "Holds %s FE in all.",
         f"{MOD}.patch_bay.part.cooler.has": "Sheds %s heat a second in all.",
     })
+    names.update(laser_printer.LANG)
     names.update({f"{MOD}.gear_panel.{k}": v for k, v in {
         "empty": "Hold a piece of gear", "wear": "Health", "charge": "Charge", "heat": "Heat",
         "overclock": "Overclock", "mines": "Mines", "drops": "Drops", "folds": "Folds",
@@ -317,7 +326,7 @@ def lang():
 
 # --- the Patch Bay ---------------------------------------------------------------------------------------
 
-PORT_BLOCKS = ["patch_bay"]
+PORT_BLOCKS = ["patch_bay", laser_printer.BLOCK]
 
 PATCH_BAY_RECIPE = {
     "type": f"{MOD}:researched_shaped", "research": "switchblade", "category": "misc",
@@ -437,7 +446,7 @@ def patch_bay_shapes():
     return {"properties": ["facing"], "values": {f: [bench, b] for f, b in back.items()}}
 
 
-SCREEN = (314, 192)
+SCREEN = (314, 206)
 
 
 def gear_panel_screen(assets):
@@ -452,8 +461,8 @@ def patch_bay_screen(assets):
     image, hole, crt = beige_panel(width, height)
     hole(13, 23)
     hole(13, 63)
-    crt(38, 17, 132, 78)
-    crt(176, 17, 130, 167)
+    crt(38, 17, 132, 92)
+    crt(176, 17, 130, 181)
     for row in range(3):
         for column in range(9):
             hole(8 + column * 18, height - 82 + row * 18)

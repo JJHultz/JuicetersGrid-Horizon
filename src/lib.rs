@@ -12,8 +12,9 @@
 //! - [`data`], [`research`], [`research_tree`], [`research_screen`], [`sniffer`]: data on drives, the research trees and
 //!   their screen, the locked recipes, and the Packet Sniffer;
 //! - [`fabricator`]: the Chip and Nano Fabricators;
+//! - [`printer`], [`print_shapes`]: the Laser Printer, which makes new gear and keycaps;
 //! - [`gear`], [`gear_item`], [`gear_model`], [`gear_panel`], [`patch_bay`]: what every line of gear shares, its settings
-//!   screen, and the bench that charges, repairs and patches it (see `docs/GEAR.md`);
+//!   screen, and the bench that upgrades, patches, charges and repairs it (see `docs/GEAR.md`);
 //! - [`switchblade`], [`detached`]: the Switchblade line;
 //! - [`microkernel`]: the Microkernel line;
 //! - [`patch_cable`]: the Patch Cable line, and the cables drawn in the world;
@@ -39,6 +40,8 @@ mod num_pad_panel;
 mod patch_bay;
 mod patch_cable;
 mod power;
+mod print_shapes;
+mod printer;
 mod rack;
 mod rack_commands;
 mod rack_screen;
@@ -63,7 +66,7 @@ use mod_api::{
     LevelRandomHost, LivingDeathEvent, LivingIncomingDamageEvent, PlayerBreakSpeedEvent, PlayerDestroyedBlockEvent,
     RegisterRangeSelectItemModelPropertyEvent, RegisterSpecialModelRendererEvent, SweepAttackEvent,
     EntityJoinLevelEvent, LivingSpeedEvent, MovementInputEvent, PlayerTickPostEvent,
-    Host, LeftClickEmptyEvent, LivingChangeTargetEvent, SubmitCustomGeometryEvent,
+    Host, InteractionResult, LeftClickEmptyEvent, LivingChangeTargetEvent, RightClickBlockEvent, SubmitCustomGeometryEvent,
 };
 
 use crate::power::{PowerKind, PowerPart};
@@ -150,6 +153,20 @@ impl Hooks for Mod {
         }
         fabricator::register(registrar);
 
+        // The Laser Printer: two blocks tall, four slots hoppers reach, its block entity on the lower half.
+        let laser = registrar.block_key(&id(printer::BLOCK));
+        registrar.block_container(&laser, printer::container());
+        registrar.block_part(laser, blocks::TallPart);
+        let entity = registrar.block_entity_type(printer::BLOCK).blocks(&[printer::BLOCK]).build();
+        if let Err(error) = registrar.block_entity_part(&entity, printer::PrinterPart) {
+            context.refuse(&error.to_string());
+        }
+        registrar.menu_part(printer::MENU, printer::PrinterMenuPart);
+        let laser_item = registrar.item_key(&id(printer::BLOCK));
+        registrar.item_part(laser_item, blocks::TallItemPart);
+        printer::register(registrar);
+        network.members.insert(laser, true);
+
         // The Patch Bay: a slot for the gear, a slot for a spare part, and the part that charges and repairs.
         let bay = registrar.block_key(&id(patch_bay::BLOCK));
         registrar.block_container(&bay, patch_bay::container());
@@ -162,6 +179,7 @@ impl Hooks for Mod {
         patch_bay::register(registrar);
         network.members.insert(bay, true);
 
+        blocks::set_machines(network.members.keys().copied().collect());
         for machine in LATER_MACHINES {
             let block = registrar.block_key(&id(machine));
             registrar.block_part(block, blocks::FacingPart);
@@ -274,8 +292,20 @@ impl Hooks for Mod {
         num_pad::joined(&*host, event)
     }
 
+    /// A click that opens a machine is done with: it doesn't also put on the boots in your hand.
+    fn right_click_block(&self, host: HostSide, event: &mut RightClickBlockEvent<'_>) -> Flow {
+        match host {
+            HostSide::Client(host) if blocks::opens(host, event.click) => {
+                *event.cancellation_result = InteractionResult::Success;
+                Flow::Cancel
+            }
+            _ => Flow::Continue,
+        }
+    }
+
     fn submit_custom_geometry(&self, host: &dyn ClientHost, event: &mut SubmitCustomGeometryEvent<'_>) {
         patch_cable::draw(host, event);
+        printer::glow(event);
     }
 
     fn left_click_empty(&self, host: &mut dyn ClientHost, _event: &mut LeftClickEmptyEvent) {
@@ -343,11 +373,8 @@ impl Hooks for Mod {
         }
     }
 
-    fn player_container_open(&self, host: &mut dyn ServerHost, event: &mut PlayerContainerOpenEvent<'_>) {
+    fn player_container_open(&self, _host: &mut dyn ServerHost, event: &mut PlayerContainerOpenEvent<'_>) {
         sniffer::menu_opened(event.player);
-        if let Some(pos) = event.pos.filter(|_| [fabricator::CHIP, fabricator::NANO].iter().any(|t| event.menu == fabricator::menu(*t))) {
-            fabricator::opened(host, event.player, pos);
-        }
     }
 
     fn player_container_close(&self, _host: &mut dyn ServerHost, event: &mut PlayerContainerCloseEvent<'_>) {
@@ -440,7 +467,7 @@ impl Hooks for Mod {
     fn block_drops(&self, level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
         let tall = matches!(
             level.state_block(event.state),
-            Some("juicetersgrid:terminal_cabinet" | "juicetersgrid:server_rack")
+            Some("juicetersgrid:terminal_cabinet" | "juicetersgrid:server_rack" | "juicetersgrid:laser_printer")
         );
         if tall && level.state_property(event.state, "half") == Some("upper") {
             event.drops.clear();

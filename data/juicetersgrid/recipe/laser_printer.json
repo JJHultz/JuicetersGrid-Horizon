@@ -1,0 +1,21 @@
+{
+  "type": "juicetersgrid:researched_shaped",
+  "research": "switchblade",
+  "category": "misc",
+  "pattern": [
+    "ILI",
+    "MGM",
+    "IPI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "L": "minecraft:redstone_lamp",
+    "M": "juicetersgrid:microchip",
+    "G": "minecraft:glass",
+    "P": "minecraft:piston"
+  },
+  "result": {
+    "id": "juicetersgrid:laser_printer",
+    "count": 1
+  }
+}

@@ -71,6 +71,7 @@
     "juicetersgrid:microchip",
     "juicetersgrid:packet_sniffer",
     "juicetersgrid:deep_packet_inspector",
+    "juicetersgrid:laser_printer",
     "juicetersgrid:patch_bay",
     "juicetersgrid:switchblade",
     "juicetersgrid:managed_switchblade",

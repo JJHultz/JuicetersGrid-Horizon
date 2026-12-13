@@ -147,13 +147,23 @@ weapons, armour and gadgets, and every version and patch of the five that work s
 
 What all the lines share:
 
-- **Three versions,** made in a fabricator. Version 1 takes an ordinary item or two and Microchips, version 2 goes into
-  the Chip Fabricator with better parts, and version 3 into the Nano Fabricator with 8 Nano Chips and a netherite ingot.
-  Each is made from the one before, and keeps its name, enchantments, patches and habits. A fabricator goes by the
-  research of whoever opened it last, and says what's missing.
-- **The Patch Bay** is the bench that looks after gear. Put a piece on it and it lies there for everyone to see.
-  - It charges it and repairs it from the network (40 FE a point of durability).
-  - Its screen fits **patches** you've researched, paid for with materials from your inventory.
+- **The Laser Printer** makes new gear and the Num Pad's keycaps: a machine two blocks tall that builds them up from its
+  bed, a row at a time, with three lasers.
+
+  ![A Switchblade being printed](docs/previews/laser_printer.gif)
+
+  - Pick a blueprint on its screen and press **Print**. It takes the materials from your inventory: an ordinary item or
+    two and Microchips. A name and enchantments on the first one carry over.
+  - A print takes 15 seconds at 40 FE/t. Without full power it waits where it is, and it goes on after the world was
+    closed.
+  - **Cancel,** or breaking the printer, gives the materials back.
+  - Hoppers into its lower half bring what its last blueprint takes, and a hopper under it takes the prints.
+- **The Patch Bay** is the upgrade station. Put a piece of gear on it and it lies there for everyone to see.
+  - It makes it into its line's next **version,** once you've researched that: version 2 takes diamonds and Microchips or
+    a Switch, version 3 takes 8 Nano Chips and a netherite ingot. Your piece keeps its name, enchantments, patches and
+    habits.
+  - It fits **patches** you've researched. Those and versions are paid for with materials from your inventory.
+  - It charges gear and repairs it from the network (40 FE a point of durability).
   - It also swaps the rack parts that version 2 and up run on: a CPU makes it faster, a power supply holds more charge,
     and a cooler sheds heat faster. Version 2 takes rackmount parts, version 3 modern ones too.
 - **A fork** at version 2. You can switch for the same price. Version 3 has both.
@@ -222,6 +232,7 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
 - `tools/gen_content.py` regenerates `assets/` and `data/` from the NeoForge mod's resources
   (`python -I tools/gen_content.py <path to the NeoForge project>`). `tools/gen_gear.py` draws the Patch Bay
   and the Switchblade, and `tools/gear_<line>.py` each other line, with its research nodes and texts.
+  `tools/laser_printer.py` draws the Laser Printer, and works out the rows its laser traces from the gear's own art.
 - `src/`, by file:
   - `content.rs`: part stats.
   - `grid.rs`: networks.
@@ -235,13 +246,15 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
   - `research.rs`, `research_tree.rs`: research, the locked recipes, jobs and `/jg research`; the generated tree.
   - `research_screen.rs`: the research screen and its payloads.
   - `sniffer.rs`: the Packet Sniffer and Deep Packet Inspector.
-  - `fabricator.rs`: the Chip and Nano Fabricators, and the gear recipes.
+  - `fabricator.rs`: the Chip and Nano Fabricators.
+  - `printer.rs`, `print_shapes.rs`: the Laser Printer and its blueprints (`PRINT_TICKS` is how long a print takes); the
+    generated rows of everything it prints.
   - `gear.rs`: what a piece of gear remembers and what follows from it: versions, patches, power, heat and habits.
   - `gear_item.rs`: what every line shares in the game: the items, keys, tooltips, wear and `/jg gear`.
   - `switchblade.rs`, `microkernel.rs`, `patch_cable.rs`, `safe_boots.rs`, `num_pad.rs`: one line each.
   - `gear_model.rs`: the folding models. `detached.rs`: the blades that fly off.
   - `num_pad_panel.rs`: the Num Pad's page in the Gear Panel.
-  - `gear_panel.rs`: the Gear Panel and the heat gauge. `patch_bay.rs`: the Patch Bay.
+  - `gear_panel.rs`: the Gear Panel and the heat gauge. `patch_bay.rs`: the Patch Bay: versions, patches and parts.
   - `blocks.rs`: placement, the two-tall racks, tooltips and slot rules.
   - `lib.rs`: registration and hooks.
 
@@ -266,8 +279,9 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
   the block's `properties`. A world keeps the old stored light until something relights it
   (`level.check_light`).
 - **Tooltip line colours are `0xAABBGGRR`** (red in the low byte), not ARGB. `util::tooltip_color` converts.
-- **Block use hooks run on the server only.** The client goes on to use a held usable item (a bow-like hold) after
-  a click that opened a menu. So the sniffer claims rack clicks in its item `use_on` (both sides), and the server
+- **Block use hooks run on the server only.** The client goes on to use the held item after a click that opened a menu:
+  boots in your hand are put on, food is eaten. So `right_click_block` answers `Success` on the client for a click on one of
+  the machines; the server still gets the click and opens it. And the sniffer claims rack clicks in its item `use_on` (both sides), and the server
   tracks open menus with `player_container_open` and `player_container_close`.
 - **`InteractionResult::SuccessServer` swings the arm,** which starts the attack cooldown over. `Consume` doesn't.
 - **On a client, `living` only answers for the local player,** so a client can't ask whether a mob is alive.
@@ -275,6 +289,9 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
   `ticks_frozen`, `line_of_sight` and `fluid_state`. The boots look for the ground with `has_collisions` under the feet,
   for a vehicle with `vehicle`, and for water with `fluid_height`.
 - **Damage that repeats, such as suffocating, asks `living_incoming_damage` every tick,** the ticks it does nothing too.
+- **A box drawn with `draw.cube` needs its own `with_uv` once it's above 16 or below 0.** Without one, its faces take their
+  pixels from its place in the block, which is then outside the picture and shows its neighbours in the atlas.
+- **The upper half of a two-tall block has no container,** so a hopper on top of one does nothing. Feed its lower half.
 - **`clip` answers nothing for a very long ray.** Look in pieces of 32 blocks.
 - **Particles need their key registered at start** (`registrar.particle_key`).
 - **`playing()` is false while any screen is open,** the mod's own included.

@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import gen_gear  # noqa: E402  (the gear lines, which this port adds: docs/GEAR.md)
+import laser_printer  # noqa: E402  (the machine that makes them)
 
 JAVA = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
     os.path.dirname(os.path.dirname(ROOT)), "JuicetersGrid")
@@ -124,6 +125,8 @@ BLOCKS = {
     "nano_fabricator": machine(lit_light=10, unlit_light=3),
     # This port's own: where gear is charged, repaired and patched (tools/gen_gear.py has its art).
     "patch_bay": {**machine(lit_light=7, shapes=gen_gear.patch_bay_shapes())},
+    # And where it's made (tools/laser_printer.py).
+    laser_printer.BLOCK: tall(3.0, 6.0, 9),
 }
 BLOCKS["patch_bay"]["properties"]["occludes"] = False
 
@@ -162,7 +165,7 @@ TAB_FIRST = ["terminal_cabinet", "poe_cable", "combustion_generator", "solar_arr
              "nvme_drive", "titanium_psu", "liquid_cooling_loop", "cpu_chiplet", "gpu_tensor", "dlt_tape",
              "lto_cartridge", "yagi_antenna", "phased_array", "copper_wire", "logic_chip", "silicon_blend",
              "silicon", "silicon_wafer", "microchip", "packet_sniffer", "deep_packet_inspector",
-             "patch_bay", *gen_gear.GEAR_ITEMS]
+             laser_printer.BLOCK, "patch_bay", *gen_gear.GEAR_ITEMS]
 
 MENUS = {
     "terminal_cabinet": {"slots": 8, "data_slots": 20},
@@ -174,6 +177,8 @@ MENUS = {
     # Three inputs and the output; data as ChipFabricatorBlockEntity.data.
     "chip_fabricator": {"slots": 4, "data_slots": 8},
     "nano_fabricator": {"slots": 4, "data_slots": 8},
+    # Three inputs and the output; what it's doing, its blueprint, how far it is and the seconds left.
+    laser_printer.BLOCK: {"slots": 4, "data_slots": 4},
     # The gear and a spare part.
     "patch_bay": {"slots": 2, "data_slots": 4},
 }
@@ -209,9 +214,11 @@ def copy_assets():
                    {"parent": "minecraft:item/generated", "textures": {"layer0": f"{MOD}:item/{name}"}})
         write_json(os.path.join(OUT_ASSETS, "items", name + ".json"),
                    {"model": {"type": "minecraft:model", "model": f"{MOD}:item/{name}"}})
+    laser_printer.art(ROOT, OUT_ASSETS, sorted(i for i in gen_gear.GEAR_ITEMS if i.startswith("keycap_")))
     # Block states only for the blocks this milestone registers (the City's come with the City).
     reset(os.path.join(OUT_ASSETS, "blockstates"))
     write_json(os.path.join(OUT_ASSETS, "blockstates", "patch_bay.json"), gen_gear.patch_bay_blockstate())
+    write_json(os.path.join(OUT_ASSETS, "blockstates", laser_printer.BLOCK + ".json"), laser_printer.blockstate())
     for block in BLOCKS:
         if block in gen_gear.PORT_BLOCKS:
             continue
@@ -303,6 +310,7 @@ def recipes_loot_tags():
     researched = []
     recipes = {f: read_json(os.path.join(SRC_DATA, "recipe", f)) for f in os.listdir(os.path.join(SRC_DATA, "recipe"))}
     recipes["patch_bay.json"] = gen_gear.PATCH_BAY_RECIPE
+    recipes[laser_printer.BLOCK + ".json"] = laser_printer.RECIPE
     for file, recipe in sorted(recipes.items()):
         if file[:-5] in WAITING_RECIPES:
             continue
