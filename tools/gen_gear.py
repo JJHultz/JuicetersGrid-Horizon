@@ -9,10 +9,11 @@ import os
 from PIL import Image
 
 import gear_microkernel
+import gear_patch_cable
 from gear_draw import BOTTOM, MOD, beige_panel, folding_item, in_hand, mirror, part, save_part, write_json
 
 # Every line of gear but the Switchblade has a file of its own: its items (GEAR), patches, research, words and art.
-LINES = [gear_microkernel]
+LINES = [gear_microkernel, gear_patch_cable]
 
 # --- the gear this port adds -----------------------------------------------------------------------------
 

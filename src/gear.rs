@@ -144,7 +144,7 @@ pub struct Burst {
 }
 
 /// Lines whose items exist so far.
-const BUILT: usize = 2;
+const BUILT: usize = 3;
 
 /// Which gear an item is: its line, and 1 to 3 for its version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -338,6 +338,12 @@ pub const LUNGE_COOLDOWN: i32 = 30;
 pub const LUNGE_TICKS: i64 = 20;
 pub const LUNGE_BONUS: f32 = 1.25;
 pub const TURBO_SPEED: f64 = 12.0;
+/// A hit with the last quarter of a cable (Crimped Ends).
+pub const TIP_BONUS: f32 = 1.5;
+/// How far an Extension Cord makes a cable reach further.
+const CORD: f64 = 3.0;
+/// How long a thrown cable is out of the hand.
+const THROWN_TICKS: i64 = 7;
 pub const DETACH_COST: i32 = 5_000;
 pub const DETACH_TICKS: i64 = 200;
 pub const DETACH_COOLDOWN: i64 = 1_200;
@@ -610,6 +616,21 @@ impl Gear {
         }
         let cpu = if k.line == Line::PatchCable && self.powered(k.v) { self.cpu_bonus() } else { 0.0 };
         base * (1.0 + f64::from(cpu)) / (1.0 - OVERCLOCK_COOLDOWN * f64::from(self.step(k)))
+    }
+
+    /// How far a Patch Cable reaches, in blocks.
+    pub fn reach(&self, k: Kind) -> f64 {
+        let reach = match k.v {
+            3 if self.powered(k.v) => 16.0,
+            2 if self.powered(k.v) => 8.0,
+            _ => 7.0,
+        };
+        reach + if self.has(EXTENSION_CORD) { CORD } else { 0.0 }
+    }
+
+    /// A Patch Cable that's out (it keeps when it was thrown where a Switchblade keeps its blades' flight).
+    pub fn thrown(&self, now: i64) -> bool {
+        (0..THROWN_TICKS).contains(&(now - self.detach_at))
     }
 
     /// What its digging speed is multiplied by: the tool component always digs as version 1 does.

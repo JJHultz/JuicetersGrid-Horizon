@@ -66,13 +66,13 @@ pub fn attacked(host: &mut dyn ServerHost, player: PlayerRef, held: &Held, targe
     }
 }
 
-/// The game's own sweep is off: closed it hits one thing, and open it does its own, wider one.
+/// The game's own sweep is off for gear: a Switchblade closed hits one thing, and open it does its own, wider one.
 pub fn sweep_attack(host: HostSide, event: &mut SweepAttackEvent<'_>) {
-    let ours = match host {
-        HostSide::Server(host) => host.players().acting_player().is_some_and(|p| held_of(&*host, p, Line::Switchblade).is_some()),
-        HostSide::Client(host) => host.local_player().is_some_and(|p| held_of(&*host, p, Line::Switchblade).is_some()),
+    let held = match host {
+        HostSide::Server(host) => host.players().acting_player().and_then(|p| gear_item::held(&*host, p)),
+        HostSide::Client(host) => host.local_player().and_then(|p| gear_item::held(&*host, p)),
     };
-    if ours {
+    if held.is_some() {
         event.sweeping = false;
     }
 }

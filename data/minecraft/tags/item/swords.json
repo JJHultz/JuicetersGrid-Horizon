@@ -2,6 +2,9 @@
   "values": [
     "juicetersgrid:switchblade",
     "juicetersgrid:managed_switchblade",
-    "juicetersgrid:core_switchblade"
+    "juicetersgrid:core_switchblade",
+    "juicetersgrid:patch_cable",
+    "juicetersgrid:cat_6_o_nine_tails",
+    "juicetersgrid:fiber_optic"
   ]
 }

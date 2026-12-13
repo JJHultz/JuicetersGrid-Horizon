@@ -82,6 +82,19 @@ pub const NODES: &[Node] = &[
     Node { id: "monolithic_kernel", tree: 2, col: 5, row: 1, data_kb: 4096, cycles: 3000000, requires: &["swiss_army_kernel", "state_of_the_art"], icon: "monolithic_kernel", unlocks: &["monolithic_kernel"], arrives: "" },
     Node { id: "spam_filter", tree: 2, col: 6, row: 0, data_kb: 5120, cycles: 3500000, requires: &["monolithic_kernel"], icon: "minecraft:cactus", unlocks: &["spam_filter"], arrives: "" },
     Node { id: "kernel_panic", tree: 2, col: 6, row: 2, data_kb: 6144, cycles: 4000000, requires: &["monolithic_kernel"], icon: "minecraft:tnt", unlocks: &["kernel_panic"], arrives: "" },
+    Node { id: "patch_cable", tree: 3, col: 0, row: 1, data_kb: 64, cycles: 120000, requires: &["switchblade"], icon: "patch_cable", unlocks: &["patch_cable"], arrives: "" },
+    Node { id: "extension_cord", tree: 3, col: 1, row: 0, data_kb: 32, cycles: 80000, requires: &["patch_cable"], icon: "poe_cable", unlocks: &["extension_cord"], arrives: "" },
+    Node { id: "crimped_ends", tree: 3, col: 1, row: 2, data_kb: 64, cycles: 140000, requires: &["patch_cable"], icon: "minecraft:iron_ingot", unlocks: &["crimped_ends"], arrives: "" },
+    Node { id: "cable_ties", tree: 3, col: 1, row: 3, data_kb: 48, cycles: 100000, requires: &["patch_cable"], icon: "minecraft:string", unlocks: &["cable_ties"], arrives: "" },
+    Node { id: "cat_6_o_nine_tails", tree: 3, col: 2, row: 1, data_kb: 192, cycles: 480000, requires: &["patch_cable", "flip_the_switch"], icon: "cat_6_o_nine_tails", unlocks: &["cat_6_o_nine_tails"], arrives: "" },
+    Node { id: "daisy_chain", tree: 3, col: 3, row: 0, data_kb: 192, cycles: 440000, requires: &["cat_6_o_nine_tails"], icon: "minecraft:lightning_rod", unlocks: &["daisy_chain"], arrives: "" },
+    Node { id: "uplink", tree: 3, col: 3, row: 2, data_kb: 192, cycles: 440000, requires: &["cat_6_o_nine_tails"], icon: "minecraft:tripwire_hook", unlocks: &["uplink"], arrives: "" },
+    Node { id: "unplugged", tree: 3, col: 4, row: 0, data_kb: 256, cycles: 600000, requires: &["cat_6_o_nine_tails"], icon: "minecraft:fishing_rod", unlocks: &["unplugged"], arrives: "" },
+    Node { id: "loopback", tree: 3, col: 4, row: 2, data_kb: 384, cycles: 800000, requires: &["cat_6_o_nine_tails"], icon: "minecraft:hopper", unlocks: &["loopback"], arrives: "" },
+    Node { id: "broadcast_storm", tree: 3, col: 4, row: 3, data_kb: 512, cycles: 1000000, requires: &["cat_6_o_nine_tails"], icon: "minecraft:feather", unlocks: &["broadcast_storm"], arrives: "" },
+    Node { id: "fiber_optic", tree: 3, col: 5, row: 1, data_kb: 4096, cycles: 3000000, requires: &["cat_6_o_nine_tails", "state_of_the_art"], icon: "fiber_optic", unlocks: &["fiber_optic"], arrives: "" },
+    Node { id: "total_reflection", tree: 3, col: 6, row: 0, data_kb: 5120, cycles: 3500000, requires: &["fiber_optic"], icon: "minecraft:amethyst_shard", unlocks: &["total_reflection"], arrives: "" },
+    Node { id: "dark_fiber", tree: 3, col: 6, row: 2, data_kb: 6144, cycles: 4000000, requires: &["fiber_optic"], icon: "minecraft:ink_sac", unlocks: &["dark_fiber"], arrives: "" },
 ];
 
 /// Every item the research-locked recipes name, so their crafting kind can match them.

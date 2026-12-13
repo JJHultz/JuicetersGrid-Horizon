@@ -15,6 +15,8 @@
 //! - [`gear`], [`gear_item`], [`gear_model`], [`gear_panel`], [`patch_bay`]: what every line of gear shares, its settings
 //!   screen, and the bench that charges, repairs and patches it (see `docs/GEAR.md`);
 //! - [`switchblade`], [`detached`]: the Switchblade line;
+//! - [`microkernel`]: the Microkernel line;
+//! - [`patch_cable`]: the Patch Cable line, and the cables drawn in the world;
 //! - [`blocks`]: facing on placement, the two-block-tall racks, part tooltips and slot rules.
 
 mod blocks;
@@ -31,6 +33,7 @@ mod json;
 mod microkernel;
 mod modules;
 mod patch_bay;
+mod patch_cable;
 mod power;
 mod rack;
 mod rack_commands;
@@ -54,6 +57,7 @@ use mod_api::{
     AttackEntityEvent, BreakBlockEvent, GetEnchantmentLevelEvent, ItemAttributeModifierEvent, ItemModelRangePropertyEvent,
     LevelRandomHost, LivingDeathEvent, LivingIncomingDamageEvent, PlayerBreakSpeedEvent, PlayerDestroyedBlockEvent,
     RegisterRangeSelectItemModelPropertyEvent, RegisterSpecialModelRendererEvent, SweepAttackEvent,
+    Host, LeftClickEmptyEvent, LivingChangeTargetEvent, SubmitCustomGeometryEvent,
 };
 
 use crate::power::{PowerKind, PowerPart};
@@ -184,6 +188,7 @@ impl Hooks for Mod {
         gear_item::register(registrar);
         switchblade::register(registrar);
         microkernel::register(registrar);
+        patch_cable::register(registrar);
 
         server_rack::set_keys(server_rack::Keys {
             parts: part_items,
@@ -247,6 +252,19 @@ impl Hooks for Mod {
         Flow::Continue
     }
 
+    /// Dark Fiber: a mob it hit can't find its player.
+    fn living_change_target(&self, host: &dyn Host, event: &mut LivingChangeTargetEvent<'_>) -> Flow {
+        patch_cable::change_target(host, event)
+    }
+
+    fn submit_custom_geometry(&self, host: &dyn ClientHost, event: &mut SubmitCustomGeometryEvent<'_>) {
+        patch_cable::draw(host, event);
+    }
+
+    fn left_click_empty(&self, host: &mut dyn ClientHost, _event: &mut LeftClickEmptyEvent) {
+        gear_item::swung(&*host);
+    }
+
     fn living_death(&self, host: &mut dyn ServerHost, event: &mut LivingDeathEvent<'_>) -> Flow {
         gear_item::died(host, event);
         Flow::Continue
@@ -258,6 +276,7 @@ impl Hooks for Mod {
         event: &mut RegisterSpecialModelRendererEvent<'_>,
     ) {
         event.renderers.register(gear_model::SWITCHBLADE.into(), std::sync::Arc::new(gear_model::SwitchbladeRenderer));
+        event.renderers.register(gear_model::BODY.into(), std::sync::Arc::new(gear_model::BodyRenderer));
         event.renderers.register(gear_model::MICROKERNEL.into(), std::sync::Arc::new(gear_model::MicrokernelRenderer));
     }
 

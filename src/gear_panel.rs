@@ -155,6 +155,22 @@ fn rows(g: &Gear, k: Kind) -> Vec<Row> {
                 locked: v2,
             },
         ],
+        Line::PatchCable => vec![
+            Row {
+                name: "pulls",
+                action: gear_item::MODE,
+                choices: vec!["to_you", "nothing"],
+                on: usize::from(g.mode.min(1)),
+                locked: v2,
+            },
+            Row {
+                name: "tails",
+                action: gear_item::LOOT,
+                choices: vec!["all_tails", "single"],
+                on: usize::from(g.loot.min(1)),
+                locked: v2,
+            },
+        ],
         _ => vec![],
     });
     rows
@@ -378,8 +394,13 @@ pub fn render(host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
         let what = if g.overclock == 0 {
             say(host, "stock", &[])
         } else {
-            let args = [step * gear::OVERCLOCK_MINING * 100.0, step * gear::OVERCLOCK_COOLDOWN as f32 * 100.0];
-            say(host, &format!("clocked.{}", k.line.id()), &args.map(|n| format!("{n:.0}")))
+            let (mining, cooldown) = (step * gear::OVERCLOCK_MINING, step * gear::OVERCLOCK_COOLDOWN as f32);
+            let args = match k.line {
+                Line::PatchCable => vec![cooldown],
+                _ => vec![mining, cooldown],
+            };
+            let args: Vec<String> = args.iter().map(|n| format!("{:.0}", n * 100.0)).collect();
+            say(host, &format!("clocked.{}", k.line.id()), &args)
         };
         util::crt_line(draw, &what, [x, oy + row_y(0) + CHOICE_H + 2.0], crt::DIM);
     }

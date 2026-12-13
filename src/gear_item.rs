@@ -24,7 +24,7 @@ use mod_api::{
 };
 
 use crate::gear::{self, Gear, Kind, Line};
-use crate::{microkernel, switchblade};
+use crate::{microkernel, patch_cable, switchblade};
 use crate::util::{self, MOD};
 
 static KEYS: OnceLock<Vec<(ItemKey, Kind)>> = OnceLock::new();
@@ -247,6 +247,8 @@ pub const LOOT: i32 = 5;
 pub const MANUAL: i32 = 6;
 /// `name`: an item that's junk from now on, or isn't any more.
 pub const JUNK: i32 = 7;
+/// A Patch Cable was swung at the air.
+pub const LASH: i32 = 8;
 /// The most things on a junk list.
 pub const MOST_JUNK: usize = 18;
 
@@ -285,6 +287,7 @@ pub fn act(host: &mut dyn ServerHost, player: PlayerRef, line: Line, action: i32
                 allowed
             });
         }
+        LASH if line == Line::PatchCable => patch_cable::lash_out(host, player),
         JUNK => {
             let Some(id) = Identifier::parse(name).ok().filter(|id| host.item_key(id).is_some()) else {
                 return;
@@ -310,6 +313,7 @@ pub fn dial_open(g: &Gear, k: Kind, action: i32) -> bool {
         (Line::Microkernel, LOOT) => g.has(gear::FLAT_FILE),
         (Line::Microkernel, JUNK) => k.v >= 3 && g.has(gear::SPAM_FILTER),
         (Line::Switchblade | Line::Microkernel, MANUAL) => true,
+        (Line::PatchCable, MODE | LOOT) => true,
         _ => false,
     }
 }
@@ -376,6 +380,10 @@ pub enum What {
     Hit,
     /// An open Switchblade's sweep around what it hit.
     Sweep { target: u32 },
+    /// A Patch Cable struck, at something the game has hit already or at the air.
+    Lash { target: Option<u32>, charged: bool },
+    /// Its Broadcast Storm goes round.
+    Whirl,
     Mined { block: String },
     /// It did something to a block: that costs power and heat, and this much wear.
     Used { wear: u32 },
@@ -414,8 +422,10 @@ pub fn attack_entity(host: &mut dyn ServerHost, event: &AttackEntityEvent<'_>) {
         return;
     };
     happened(player, held.kind.line, What::Hit);
-    if held.kind.line == Line::Switchblade {
-        switchblade::attacked(host, player, &held, event.entity as u32);
+    match held.kind.line {
+        Line::Switchblade => switchblade::attacked(host, player, &held, event.entity as u32),
+        Line::PatchCable => patch_cable::attacked(host, player, &held, event.entity as u32),
+        _ => {}
     }
 }
 
@@ -431,7 +441,8 @@ pub fn incoming_damage(event: &mut LivingIncomingDamageEvent<'_>) {
         return;
     }
     let gear = gear::read(weapon, kind);
-    let _ = event.container.scale_original(gear.hit_factor(event.kind, now()));
+    let tip = if kind.line == Line::PatchCable { patch_cable::tip_factor(event.entity) } else { 1.0 };
+    let _ = event.container.scale_original(gear.hit_factor(event.kind, now()) * tip);
     if gear.turbo && kind.line == Line::Switchblade {
         // Mobs shrug off a second hit for half a second, which would waste the turbo.
         event.container.set_post_attack_invulnerability_ticks(14);
@@ -597,19 +608,25 @@ pub fn tick(host: &mut dyn ServerHost, level: LevelRef) {
         }
         match event.what {
             What::Sweep { target } => switchblade::sweep(host, level, player, target),
+            What::Lash { target, charged } => patch_cable::strike(host, level, player, target, charged),
+            What::Whirl => patch_cable::whirl(host, level, player),
             what => add(player, event.line, what),
         }
     }
-    // What those finished off belongs to this tick too.
-    let mut events = EVENTS.lock().unwrap_or_else(|e| e.into_inner());
-    for event in std::mem::take(&mut *events) {
-        match here.iter_mut().find(|(p, l, _)| p.uuid() == event.player && *l == event.line) {
-            Some((_, _, whats)) if matches!(event.what, What::Killed { .. }) => whats.push(event.what),
+    // What those finished off, and what they cost, belongs to this tick too.
+    let more = std::mem::take(&mut *EVENTS.lock().unwrap_or_else(|e| e.into_inner()));
+    for event in more {
+        match host.player(event.player) {
+            Some(player) if !matches!(event.what, What::Sweep { .. } | What::Lash { .. } | What::Whirl) => {
+                match here.iter_mut().find(|(p, l, _)| *p == player && *l == event.line) {
+                    Some((_, _, whats)) => whats.push(event.what),
+                    None => here.push((player, event.line, vec![event.what])),
+                }
+            }
             _ => later.push(event),
         }
     }
-    events.extend(later);
-    drop(events);
+    EVENTS.lock().unwrap_or_else(|e| e.into_inner()).extend(later);
     for (player, line, whats) in here {
         settle(host, player, line, &whats, now);
     }
@@ -648,7 +665,7 @@ fn settle(host: &mut dyn ServerHost, player: PlayerRef, line: Line, whats: &[Wha
                     work += 1;
                     wear += n;
                 }
-                What::Sweep { .. } => {}
+                What::Sweep { .. } | What::Lash { .. } | What::Whirl => {}
             }
         }
         overheated = g.work(k, work, now);
@@ -680,6 +697,7 @@ pub fn say_learned(host: &mut dyn ServerHost, player: PlayerRef, key: &str) {
 pub fn forget_all() {
     EVENTS.lock().unwrap_or_else(|e| e.into_inner()).clear();
     crate::detached::forget_all();
+    patch_cable::forget_all();
 }
 
 // --- what the stack alone decides ------------------------------------------------------------------------
@@ -711,6 +729,12 @@ pub fn attributes(event: &mut ItemAttributeModifierEvent<'_>) {
     let add = |id: Identifier, amount: f64| AttributeModifier::new(id, amount, AttributeOperation::AddValue);
     event.modifiers.replace(damage, add(base_damage, gear.damage(kind) - 1.0), EquipmentSlotGroup::MainHand);
     event.modifiers.replace(speed, add(base_speed, gear.attack_speed(kind) - 4.0), EquipmentSlotGroup::MainHand);
+    // A player reaches three blocks with nothing in hand.
+    if kind.line == Line::PatchCable
+        && let (Some(range), Some(own)) = (id("minecraft:entity_interaction_range"), id("juicetersgrid:cable"))
+    {
+        event.modifiers.replace(range, add(own, gear.reach(kind) - 3.0), EquipmentSlotGroup::MainHand);
+    }
 }
 
 /// Enchantments gear gives itself.
@@ -819,6 +843,9 @@ fn describe(host: &dyn ClientHost, held: &Held) -> Vec<(Text, u32)> {
         lines.push((tr("habit", vec![habit_name(habit)]), AQUA));
     }
     lines.push((tr(&format!("how.{}", k.line.id()), vec![key(KEY_FOLD)]), GRAY));
+    if g.forked(k.v, gear::UPLINK) {
+        lines.push((tr("how.uplink", vec![]), GRAY));
+    }
     if k.v >= 2 {
         lines.push((tr("panel", vec![key(KEY_PANEL)]), GRAY));
     }
@@ -862,6 +889,7 @@ fn used(host: HostSide, hand: Hand, player: u128, at: Option<At>) -> Option<Inte
             match line {
                 Line::Switchblade => switchblade::used(host, player, &held),
                 Line::Microkernel => microkernel::used(host, player, &held, at),
+                Line::PatchCable => patch_cable::used(host, player, &held),
                 _ => None,
             }
         }
@@ -876,6 +904,7 @@ fn used(host: HostSide, hand: Hand, player: u128, at: Option<At>) -> Option<Inte
             match line {
                 Line::Switchblade => switchblade::can_lunge(&held, now).then_some(InteractionResult::Consume),
                 Line::Microkernel => microkernel::would(&*host, me, &held, at).then_some(InteractionResult::Success),
+                Line::PatchCable => patch_cable::can_link(&*host, me, &held).then_some(InteractionResult::Consume),
                 _ => None,
             }
         }
@@ -925,6 +954,14 @@ impl ItemPart for GearPart {
             return;
         }
         let now = now();
+        if kind.line == Line::PatchCable
+            && gear.turbo
+            && event.selected
+            && (now - gear.turbo_at) % patch_cable::WHIRL_TICKS == 1
+            && let Some(player) = host.players().acting_player()
+        {
+            happened(player, Line::PatchCable, What::Whirl);
+        }
         let burst = kind.line.burst().map_or(0, |b| b.ticks);
         let cooled = gear.hot && gear.heat_now(now) <= gear::COOL_ENOUGH;
         let turbo_over = gear.turbo && !(0..burst).contains(&(now - gear.turbo_at));
@@ -1005,6 +1042,13 @@ pub fn queue(line: Line, action: i32, value: i32) {
 pub fn queue_named(line: Line, action: i32, value: i32, name: String) {
     let line = Line::ALL.iter().position(|l| *l == line).unwrap_or(0) as i32;
     PENDING.lock().unwrap_or_else(|e| e.into_inner()).push(Action { line, action, value, name });
+}
+
+/// A left click at nothing: a Patch Cable strikes all the same.
+pub fn swung(host: &dyn ClientHost) {
+    if host.local_player().and_then(|me| held(host, me)).is_some_and(|h| h.kind.line == Line::PatchCable) {
+        queue(Line::PatchCable, LASH, 0);
+    }
 }
 
 /// How long the crosshair has asked for another shape, and when a fold was last asked for.

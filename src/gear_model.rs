@@ -14,6 +14,7 @@ use crate::util::MOD;
 pub const PROPERTY: &str = "juicetersgrid:fold";
 pub const SWITCHBLADE: &str = "juicetersgrid:switchblade";
 pub const MICROKERNEL: &str = "juicetersgrid:microkernel";
+pub const BODY: &str = "juicetersgrid:gear_body";
 
 /// A row-major 3x4 affine transform, in blocks.
 type Pose = [f32; 12];
@@ -127,6 +128,35 @@ impl SpecialModelRenderer for MicrokernelRenderer {
     }
 }
 
+/// Gear that doesn't fold: what it's made of and its lights, one after the other in its model's `parts` (a name that
+/// ends in `_lights` glows in the colour of its charge, one in `_glow` in that of its work).
+pub struct BodyRenderer;
+
+impl SpecialModelRenderer for BodyRenderer {
+    fn extract(&self, _host: &dyn ClientHost, stack: &ItemStack, config: &Tag) -> Result<Vec<SpecialModelPart>, String> {
+        let Some(kind) = gear_item::kind_in(stack) else {
+            return Ok(Vec::new());
+        };
+        let (gear, shut_down) = (gear::read(stack, kind), gear::shut_down(stack, kind));
+        let Some(Tag::List(names)) = config.get("parts") else {
+            return Err("no parts".to_owned());
+        };
+        let lean = if number(config, "lean") != 0.0 { turn(-45.0, 8.0, 8.0) } else { SpecialModelPart::IDENTITY };
+        let names = names.iter().filter_map(|n| if let Tag::String(n) = n { Some(n.to_string_lossy()) } else { None });
+        Ok(names
+            .map(|name| {
+                let mut part = SpecialModelPart::new(format!("{MOD}:item/gear/{name}")).with_transform(lean);
+                if name.ends_with("_lights") {
+                    part.tints = vec![lights(kind.v, &gear, shut_down)];
+                } else if name.ends_with("_glow") {
+                    part.tints = vec![if shut_down { EDGE_SHUT[usize::from(kind.v) - 1] } else { glow(kind, &gear) }];
+                }
+                part
+            })
+            .collect())
+    }
+}
+
 /// Where a Microkernel's heads turn, and how small one gets on its way into the handle.
 const NOTCH: f32 = 17.0;
 const TUCKED: f32 = 0.5;
@@ -218,7 +248,8 @@ fn ease(t: f32) -> f32 {
     (1.0 + (back + 1.0) * u * u * u + back * u * u).clamp(0.0, 1.0)
 }
 
-/// `juicetersgrid:fold`: for a Switchblade 0 closed and 1 open; for a Microkernel how far it has turned to its head.
+/// `juicetersgrid:fold`: for a Switchblade 0 closed and 1 open; for a Microkernel how far it has turned to its head;
+/// for a Patch Cable 1 while it's out.
 pub fn property(host: &dyn ClientHost, event: &mut ItemModelRangePropertyEvent<'_>) {
     if event.property != PROPERTY {
         return;
@@ -227,6 +258,11 @@ pub fn property(host: &dyn ClientHost, event: &mut ItemModelRangePropertyEvent<'
         return;
     };
     let gear = gear::read(event.stack, kind);
+    if !matches!(kind.line, Line::Switchblade | Line::Microkernel) {
+        let now = host.clock().map_or(0, |c| c.game_time);
+        event.value = f32::from(u8::from(kind.line == Line::PatchCable && gear.thrown(now)));
+        return;
+    }
     let opens = kind.line != Line::Switchblade || gear.open();
     let rest = if opens { 1.0 } else { 0.0 };
     let ticks = gear.fold_ticks() as f32;
