@@ -7,7 +7,8 @@
 //! lit (`shown_sync`, `lit_sync`), for drawing them; the screens get the rest from the menu's data
 //! ([`crate::rack_screen`]).
 
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
 
 use mod_api::{
     BlockEntityEvent, BlockEntityPart, BlockEntitySubmitEvent, BlockEntityTickEvent, BlockEntityTickReply,
@@ -46,7 +47,6 @@ const KEY_LINK: &str = "link_as_one";
 const KEY_PICKS: &str = "switch_picks";
 const KEY_ROLE: &str = "unit_role";
 const KEY_LIT: &str = "lit";
-const KEY_VIEW: &str = "view_req";
 /// Set once the rack has relit its blocks: racks placed by milestone 1, when the block still occluded, kept a
 /// stored light of 0 inside them and drew their modules black.
 const KEY_RELIT: &str = "relit";
@@ -707,14 +707,27 @@ fn play(host: &mut dyn ServerHost, at: [i32; 3], sound: &str, pitch: f32) {
     }
 }
 
+/// The view each rack was last opened on: `seq * 16 + code` (see [`rack_screen::D_VIEW`]).
+static VIEWS: LazyLock<Mutex<HashMap<(LevelRef, [i32; 3]), i32>>> = LazyLock::new(Default::default);
+
+fn views() -> MutexGuard<'static, HashMap<(LevelRef, [i32; 3]), i32>> {
+    VIEWS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Opens the rack's screen at view `code` (0: the rack, `base + 1`: that module), as the client will find in
 /// the menu's data when it opens.
 pub fn open_rack(host: &mut dyn ServerHost, player: u128, lower: [i32; 3], code: usize) -> Option<InteractionResult> {
     let level = util::level_now(host)?;
     let entity = host.block_entity(level, lower)?;
-    let old = entity.data(&*host).and_then(|d| int(&d, KEY_VIEW)).unwrap_or(0);
-    let request = ((old / 16) % 2000 + 1) * 16 + code as i32;
-    let _ = entity.merge_data(host, compound(vec![(KEY_VIEW, Tag::Int(request))]));
+    // Kept in memory, not saved: `merge_data` reloads the block entity, and a menu opened right after it shows the
+    // player's inventory out of place.
+    let request = {
+        let mut views = views();
+        let old = views.get(&(level, lower)).copied().unwrap_or(0);
+        let request = ((old / 16) % 2000 + 1) * 16 + code as i32;
+        views.insert((level, lower), request);
+        request
+    };
     let _ = entity.set_data_slot(host, rack_screen::D_VIEW as u32, request);
     let player = host.player(player)?;
     match player.open_menu(host, entity) {
@@ -928,7 +941,7 @@ fn tick(host: &mut dyn ServerHost, level: LevelRef, event: &mut BlockEntityTickE
     let unit_role = int(nbt, KEY_ROLE).unwrap_or(0).clamp(0, 2);
     let picks = read_picks(nbt);
     let lit_before = int(nbt, KEY_LIT).unwrap_or(0);
-    let view = int(nbt, KEY_VIEW).unwrap_or(0).max(16);
+    let view = views().get(&(level, pos)).copied().unwrap_or(16);
 
     let outcome = grid::take_outcome(level, pos);
     let net = grid::take_rack_outcome(level, pos).unwrap_or_default();
