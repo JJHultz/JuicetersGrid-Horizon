@@ -12,7 +12,7 @@
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use mod_api::{
+use mod_api::{ParticleKey, ParticleOptions, 
     AttackEntityEvent, AttributeModifier, AttributeOperation, BlockFace, BlockHit, BlockKey, BreakBlockEvent,
     CanPerformActionEvent, ClientHost, DamageItemEvent,
     EntityRef, EquipmentSlot, EquipmentSlotGroup, Flow, GetEnchantmentLevelEvent, Hand, Host, HostSide,
@@ -24,7 +24,7 @@ use mod_api::{
 };
 
 use crate::gear::{self, Gear, Kind, Line};
-use crate::{microkernel, patch_cable, switchblade};
+use crate::{microkernel, patch_cable, safe_boots, switchblade};
 use crate::util::{self, MOD};
 
 static KEYS: OnceLock<Vec<(ItemKey, Kind)>> = OnceLock::new();
@@ -44,6 +44,8 @@ pub const KEY_DETACH: &str = "gear_detach";
 pub const KEY_PANEL: &str = "gear_panel";
 
 pub fn register(registrar: &mut dyn Registrar) {
+    // In the order of `Puff`.
+    let _ = PARTICLES.set(["cloud", "crit", "portal"].map(|name| registrar.particle_key(&format!("minecraft:{name}"))));
     let keys: Vec<(ItemKey, Kind)> =
         Kind::all().map(|k| (registrar.item_key(&format!("{MOD}:{}", k.version().item)), k)).collect();
     for (key, _) in &keys {
@@ -182,6 +184,23 @@ pub fn sound(host: &mut dyn ServerHost, player: PlayerRef, name: &str, volume: f
     }
 }
 
+/// The plain particles gear makes.
+#[derive(Clone, Copy, Debug)]
+pub enum Puff {
+    Cloud,
+    Crit,
+    Portal,
+}
+
+static PARTICLES: OnceLock<[ParticleKey; 3]> = OnceLock::new();
+
+/// `n` of a particle around `at`.
+pub fn particles(host: &mut dyn ServerHost, level: LevelRef, puff: Puff, at: [f64; 3], spread: [f64; 3], speed: f64, n: i32) {
+    if let Some(keys) = PARTICLES.get() {
+        level.send_particles(host, &ParticleOptions::simple(keys[puff as usize]), None, at, spread, speed, n);
+    }
+}
+
 pub fn say(host: &mut dyn ServerHost, player: PlayerRef, key: &str, args: Vec<Text>, color: &str) {
     let mut style = mod_api::text::TextStyle::default();
     style.color = Some(color.to_owned());
@@ -249,6 +268,10 @@ pub const MANUAL: i32 = 6;
 pub const JUNK: i32 = 7;
 /// A Patch Cable was swung at the air.
 pub const LASH: i32 = 8;
+/// `value`: what Safe Boots did for their wearer ([`safe_boots::JUMPED`] and so on).
+pub const MOVED: i32 = 9;
+/// `value`: [`safe_boots::SAVE`] or [`safe_boots::GO`].
+pub const SPOT: i32 = 10;
 /// The most things on a junk list.
 pub const MOST_JUNK: usize = 18;
 
@@ -266,6 +289,9 @@ pub fn act(host: &mut dyn ServerHost, player: PlayerRef, line: Line, action: i32
         FOLD => fold(host, player, line, u8::try_from(value - 1).ok()),
         BURST => burst(host, player, line),
         SECOND if line == Line::Switchblade => crate::detached::start(player),
+        SECOND if line == Line::SafeBoots => safe_boots::spot(host, player, safe_boots::GO),
+        SPOT if line == Line::SafeBoots => safe_boots::spot(host, player, value),
+        MOVED if line == Line::SafeBoots => safe_boots::moved(host, player, value),
         OVERCLOCK => {
             change(host, player, line, |g, k| {
                 let to = value.clamp(0, i32::from(k.version().max_overclock)) as u8;
@@ -314,6 +340,8 @@ pub fn dial_open(g: &Gear, k: Kind, action: i32) -> bool {
         (Line::Microkernel, JUNK) => k.v >= 3 && g.has(gear::SPAM_FILTER),
         (Line::Switchblade | Line::Microkernel, MANUAL) => true,
         (Line::PatchCable, MODE | LOOT) => true,
+        (Line::SafeBoots, MODE) => g.forked(k.v, gear::STICKY_KEYS),
+        (Line::SafeBoots, LOOT) => g.forked(k.v, gear::FLOAT),
         _ => false,
     }
 }
@@ -403,7 +431,11 @@ static OURS: AtomicBool = AtomicBool::new(false);
 static BATCH: AtomicBool = AtomicBool::new(false);
 
 pub fn happened(player: PlayerRef, line: Line, what: What) {
-    EVENTS.lock().unwrap_or_else(|e| e.into_inner()).push(Event { player: player.uuid(), line, what });
+    happened_to(player.uuid(), line, what);
+}
+
+pub fn happened_to(player: u128, line: Line, what: What) {
+    EVENTS.lock().unwrap_or_else(|e| e.into_inner()).push(Event { player, line, what });
 }
 
 /// Runs `work` with its hits marked as already worked out.
@@ -698,6 +730,7 @@ pub fn forget_all() {
     EVENTS.lock().unwrap_or_else(|e| e.into_inner()).clear();
     crate::detached::forget_all();
     patch_cable::forget_all();
+    safe_boots::forget_all();
 }
 
 // --- what the stack alone decides ------------------------------------------------------------------------
@@ -707,6 +740,9 @@ pub fn attributes(event: &mut ItemAttributeModifierEvent<'_>) {
     let Some(kind) = kind_in(event.stack) else {
         return;
     };
+    if kind.line == Line::SafeBoots {
+        return safe_boots::attributes(event, kind);
+    }
     if kind.version().hits.is_empty() {
         return;
     }
@@ -828,22 +864,30 @@ fn describe(host: &dyn ClientHost, held: &Held) -> Vec<(Text, u32)> {
         }
     }
     let key = |id: &str| bound(host, id);
+    // The ones on a key each get a line; the rest go three to a line, or the list outgrows the screen.
+    let mut plain = Vec::new();
     for i in k.line.patches().filter(|i| g.has(*i)) {
         let on = match i {
-            gear::DETACHED => Some(KEY_DETACH),
+            gear::DETACHED | gear::RESTORE_POINT => Some(KEY_DETACH),
             _ if k.line.burst().is_some_and(|b| b.patch == i) => Some(KEY_TURBO),
             _ => None,
         };
-        lines.push(match on {
-            Some(binding) => (tr("patch_key", vec![patch_name(i), key(binding)]), GOLD),
-            None => (tr("patch", vec![patch_name(i)]), GOLD),
-        });
+        match on {
+            Some(binding) => lines.push((tr("patch_key", vec![patch_name(i), key(binding)]), GOLD)),
+            None => plain.push(patch_name(i)),
+        }
+    }
+    for names in plain.chunks(3) {
+        lines.push((tr(&format!("patch.{}", names.len()), names.to_vec()), GOLD));
     }
     for (habit, _) in g.habits() {
         lines.push((tr("habit", vec![habit_name(habit)]), AQUA));
     }
     lines.push((tr(&format!("how.{}", k.line.id()), vec![key(KEY_FOLD)]), GRAY));
-    if g.forked(k.v, gear::UPLINK) {
+    if k.line == Line::SafeBoots && k.v >= 3 {
+        lines.push((safe_boots::spot_text(g), GRAY));
+    }
+    if k.line == Line::PatchCable && g.forked(k.v, gear::UPLINK) {
         lines.push((tr("how.uplink", vec![]), GRAY));
     }
     if k.v >= 2 {
@@ -1054,13 +1098,26 @@ pub fn swung(host: &dyn ClientHost) {
 /// How long the crosshair has asked for another shape, and when a fold was last asked for.
 static WANTS: Mutex<(u32, i64)> = Mutex::new((0, 0));
 
+/// Whether a line has something on the key that asks for `action`.
+fn answers(line: Line, action: i32) -> bool {
+    match action {
+        FOLD => folds(line),
+        BURST => line.burst().is_some(),
+        _ => matches!(line, Line::Switchblade | Line::SafeBoots),
+    }
+}
+
 pub fn client_tick(host: &mut dyn ClientHost) {
-    let line = host.local_player().and_then(|me| held(&*host, me)).map(|h| h.kind.line);
+    // A key goes to what's in the hand, or else to what's worn, if it has something on that key.
+    let lines = host.local_player().map_or(vec![], |me| {
+        let worn = carried(&*host, me, Line::SafeBoots);
+        held(&*host, me).into_iter().chain(worn).map(|h| h.kind.line).collect::<Vec<_>>()
+    });
     for (id, action) in [(KEY_FOLD, FOLD), (KEY_TURBO, BURST), (KEY_DETACH, SECOND)] {
         if host.consume_click(MOD, id)
-            && let Some(line) = line
+            && let Some(line) = lines.iter().find(|line| answers(**line, action))
         {
-            queue(line, action, 0);
+            queue(*line, action, 0);
         }
     }
     if let Some((line, form)) = wanted_shape(&*host) {

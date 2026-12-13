@@ -10,7 +10,7 @@ GEAR = [
 TAGS = ["axes", "shovels", "hoes"]
 
 
-def components():
+def components(_):
     """New, its axe is out; another head puts its own rules on the stack (src/gear.rs)."""
     return {
         "minecraft:tool": {

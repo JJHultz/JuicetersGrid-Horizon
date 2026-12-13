@@ -66,7 +66,7 @@ pub struct Recipe {
 
 /// `FabRecipes.ALL`, first match wins, then this port's gear. Tier 1 (Crystal Wafers, Nano Chips, version 3 gear)
 /// needs the Nano Fabricator.
-pub const RECIPES: [Recipe; 13] = [
+pub const RECIPES: [Recipe; 16] = [
     Recipe {
         id: "silicon_wafer",
         inputs: &[("juicetersgrid:silicon", 1)],
@@ -195,6 +195,33 @@ pub const RECIPES: [Recipe; 13] = [
         cycles: 200_000,
         tier: NANO,
         research: Some("fiber_optic"),
+    },
+    Recipe {
+        id: "safe_boots",
+        inputs: &[("minecraft:iron_boots", 1), ("minecraft:leather", 4), ("juicetersgrid:microchip", 4)],
+        output: "juicetersgrid:safe_boots",
+        count: 1,
+        cycles: 8_000,
+        tier: CHIP,
+        research: Some("safe_boots"),
+    },
+    Recipe {
+        id: "dual_boots",
+        inputs: &[("juicetersgrid:safe_boots", 1), ("juicetersgrid:microchip", 12), ("minecraft:diamond", 4)],
+        output: "juicetersgrid:dual_boots",
+        count: 1,
+        cycles: 40_000,
+        tier: CHIP,
+        research: Some("dual_boots"),
+    },
+    Recipe {
+        id: "reboots",
+        inputs: &[("juicetersgrid:dual_boots", 1), ("juicetersgrid:nano_chip", 8), ("minecraft:netherite_ingot", 1)],
+        output: "juicetersgrid:reboots",
+        count: 1,
+        cycles: 200_000,
+        tier: NANO,
+        research: Some("reboots"),
     },
 ];
 

@@ -95,6 +95,19 @@ pub const NODES: &[Node] = &[
     Node { id: "fiber_optic", tree: 3, col: 5, row: 1, data_kb: 4096, cycles: 3000000, requires: &["cat_6_o_nine_tails", "state_of_the_art"], icon: "fiber_optic", unlocks: &["fiber_optic"], arrives: "" },
     Node { id: "total_reflection", tree: 3, col: 6, row: 0, data_kb: 5120, cycles: 3500000, requires: &["fiber_optic"], icon: "minecraft:amethyst_shard", unlocks: &["total_reflection"], arrives: "" },
     Node { id: "dark_fiber", tree: 3, col: 6, row: 2, data_kb: 6144, cycles: 4000000, requires: &["fiber_optic"], icon: "minecraft:ink_sac", unlocks: &["dark_fiber"], arrives: "" },
+    Node { id: "safe_boots", tree: 4, col: 0, row: 1, data_kb: 64, cycles: 120000, requires: &["switchblade"], icon: "safe_boots", unlocks: &["safe_boots"], arrives: "" },
+    Node { id: "soft_reset", tree: 4, col: 1, row: 0, data_kb: 48, cycles: 100000, requires: &["safe_boots"], icon: "minecraft:hay_block", unlocks: &["soft_reset"], arrives: "" },
+    Node { id: "bootstraps", tree: 4, col: 1, row: 2, data_kb: 64, cycles: 140000, requires: &["safe_boots"], icon: "minecraft:leather", unlocks: &["bootstraps"], arrives: "" },
+    Node { id: "cold_boot", tree: 4, col: 1, row: 3, data_kb: 48, cycles: 100000, requires: &["safe_boots"], icon: "minecraft:packed_ice", unlocks: &["cold_boot"], arrives: "" },
+    Node { id: "dual_boots", tree: 4, col: 2, row: 1, data_kb: 192, cycles: 480000, requires: &["safe_boots", "flip_the_switch"], icon: "dual_boots", unlocks: &["dual_boots"], arrives: "" },
+    Node { id: "sticky_keys", tree: 4, col: 3, row: 0, data_kb: 192, cycles: 440000, requires: &["dual_boots"], icon: "minecraft:slime_ball", unlocks: &["sticky_keys"], arrives: "" },
+    Node { id: "float", tree: 4, col: 3, row: 2, data_kb: 192, cycles: 440000, requires: &["dual_boots"], icon: "minecraft:feather", unlocks: &["float"], arrives: "" },
+    Node { id: "boot_loop", tree: 4, col: 4, row: 0, data_kb: 256, cycles: 600000, requires: &["dual_boots"], icon: "minecraft:slime_block", unlocks: &["boot_loop"], arrives: "" },
+    Node { id: "fast_boot", tree: 4, col: 4, row: 2, data_kb: 384, cycles: 800000, requires: &["dual_boots"], icon: "minecraft:sugar", unlocks: &["fast_boot"], arrives: "" },
+    Node { id: "jump_table", tree: 4, col: 4, row: 3, data_kb: 512, cycles: 1000000, requires: &["dual_boots"], icon: "minecraft:piston", unlocks: &["jump_table"], arrives: "" },
+    Node { id: "reboots", tree: 4, col: 5, row: 1, data_kb: 4096, cycles: 3000000, requires: &["dual_boots", "state_of_the_art"], icon: "reboots", unlocks: &["reboots"], arrives: "" },
+    Node { id: "restore_point", tree: 4, col: 6, row: 0, data_kb: 5120, cycles: 3500000, requires: &["reboots"], icon: "minecraft:ender_pearl", unlocks: &["restore_point"], arrives: "" },
+    Node { id: "safe_mode", tree: 4, col: 6, row: 2, data_kb: 6144, cycles: 4000000, requires: &["reboots"], icon: "minecraft:golden_apple", unlocks: &["safe_mode"], arrives: "" },
 ];
 
 /// Every item the research-locked recipes name, so their crafting kind can match them.

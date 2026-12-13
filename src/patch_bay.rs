@@ -634,7 +634,7 @@ fn part_text(host: &dyn ClientHost, g: &Gear, k: Kind, place: usize) -> String {
         return say(["cpu", "power", "cooler"][place], &[]);
     }
     match place {
-        0 => say(&format!("cpu.has.{}", k.line.id()), &[format!("{:.0}", g.cpu_bonus() * 100.0)]),
+        0 => say(&format!("cpu.has.{}", k.line.id()), &[format!("{:.0}", g.cpu_effect(k.line) * 100.0)]),
         1 => say("power.has", &[util::fe(i64::from(g.capacity(k)))]),
         _ => say("cooler.has", &[format!("{:.1}", g.cooling())]),
     }

@@ -171,7 +171,31 @@ fn rows(g: &Gear, k: Kind) -> Vec<Row> {
                 locked: v2,
             },
         ],
-        _ => vec![],
+        Line::SafeBoots => vec![
+            Row {
+                name: "walls",
+                action: gear_item::MODE,
+                choices: vec!["walk_up", "dont"],
+                on: usize::from(g.mode.min(1)),
+                locked: needs(gear_item::MODE, "needs.sticky_keys"),
+            },
+            Row {
+                name: "water",
+                action: gear_item::LOOT,
+                choices: vec!["walk_on", "dont"],
+                on: usize::from(g.loot.min(1)),
+                locked: needs(gear_item::LOOT, "needs.float"),
+            },
+            Row {
+                name: "spot",
+                action: gear_item::SPOT,
+                choices: if g.has(gear::RESTORE_POINT) { vec!["save_here", "go_there"] } else { vec!["save_here"] },
+                // It's something to do, not something that's set.
+                on: usize::MAX,
+                locked: (k.v < 3).then_some("needs.v3"),
+            },
+        ],
+        Line::NumPad => vec![],
     });
     rows
 }
@@ -397,6 +421,7 @@ pub fn render(host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
             let (mining, cooldown) = (step * gear::OVERCLOCK_MINING, step * gear::OVERCLOCK_COOLDOWN as f32);
             let args = match k.line {
                 Line::PatchCable => vec![cooldown],
+                Line::SafeBoots => vec![step * 0.05],
                 _ => vec![mining, cooldown],
             };
             let args: Vec<String> = args.iter().map(|n| format!("{:.0}", n * 100.0)).collect();

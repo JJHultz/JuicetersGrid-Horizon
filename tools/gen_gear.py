@@ -10,10 +10,11 @@ from PIL import Image
 
 import gear_microkernel
 import gear_patch_cable
+import gear_safe_boots
 from gear_draw import BOTTOM, MOD, beige_panel, folding_item, in_hand, mirror, part, save_part, write_json
 
 # Every line of gear but the Switchblade has a file of its own: its items (GEAR), patches, research, words and art.
-LINES = [gear_microkernel, gear_patch_cable]
+LINES = [gear_microkernel, gear_patch_cable, gear_safe_boots]
 
 # --- the gear this port adds -----------------------------------------------------------------------------
 
@@ -224,7 +225,7 @@ def sword_tool(tier_speed=1.5):
 def item_file(gear):
     """A line's items say what they're copied from and which components are their own; the Switchblade's are swords."""
     line = next((line for line in LINES if gear in line.GEAR), None)
-    own = line.components() if line else {"minecraft:tool": sword_tool()}
+    own = line.components(gear) if line else {"minecraft:tool": sword_tool()}
     return {
         "template": getattr(line, "TEMPLATE", "minecraft:iron_sword"),
         "max_stack_size": 1,
@@ -259,7 +260,9 @@ def lang():
         f"{MOD}.gear.charge": "Charge: %s / %s FE",
         f"{MOD}.gear.overclock": "Overclock: %s of %s",
         f"{MOD}.gear.part": "Runs on: %s",
-        f"{MOD}.gear.patch": "Patch: %s",
+        f"{MOD}.gear.patch.1": "Patch: %s",
+        f"{MOD}.gear.patch.2": "Patches: %s, %s",
+        f"{MOD}.gear.patch.3": "Patches: %s, %s, %s",
         f"{MOD}.gear.habit": "Habit: %s (+10%%)",
         f"{MOD}.gear.patch_key": "Patch: %s (%s)",
         f"{MOD}.gear.how.switchblade": "%s or crouch + use to fold",

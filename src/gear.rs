@@ -144,7 +144,7 @@ pub struct Burst {
 }
 
 /// Lines whose items exist so far.
-const BUILT: usize = 3;
+const BUILT: usize = 4;
 
 /// Which gear an item is: its line, and 1 to 3 for its version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -557,6 +557,11 @@ impl Gear {
             65..=256 => 0.18,
             _ => 0.25,
         }
+    }
+
+    /// What the CPU does for a line: digging, striking or firing that much faster, or a little of it for walking.
+    pub fn cpu_effect(&self, line: Line) -> f32 {
+        self.cpu_bonus() * if line == Line::SafeBoots { 0.3 } else { 1.0 }
     }
 
     /// Heat it loses in a second.

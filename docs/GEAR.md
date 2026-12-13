@@ -101,13 +101,13 @@ A whip made of network cable. Every hit pulls the target to you, unless you crou
 | v1.1 Soft Reset | No fall damage at all. |
 | v1.2 Bootstraps | Walk up full blocks without jumping. |
 | v1.3 Cold Boot | Hot floors and freezing can't hurt you. |
-| **v2.0 Dual Boots** | Powered. Protect like diamond. Jump again in the air. |
+| **v2.0 Dual Boots** | Powered. Protect like diamond. Jump again in the air. Each overclock step makes you walk 5% faster. |
 | *Fork: Sticky Keys* | Walk into a wall to walk up it. Crouch to hang on. |
 | *Fork: Float* | Hold jump to fall slowly. You walk on water. |
 | v2.1 Boot Loop | Land on a mob: it takes the fall, and you bounce. |
-| v2.2 Fast Boot | Walk 15% faster. Each overclock step adds 5% more. |
+| v2.2 Fast Boot | Walk 15% faster. |
 | v2.3 Jump Table | One more jump in the air. |
-| **v3.0 Reboots** | Protect better than netherite. Both forks. With a full enough charge, dying restarts you at a saved spot, with your items. |
+| **v3.0 Reboots** | Protect better than netherite. Both forks. With half a charge, dying restarts you at a saved spot (or your bed), with your items. |
 | v3.1 Restore Point | Go back to your saved spot whenever you like. |
 | v3.2 Safe Mode | After a restart, nothing can hurt you for ten seconds. |
 

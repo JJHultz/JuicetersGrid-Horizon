@@ -17,6 +17,7 @@
 //! - [`switchblade`], [`detached`]: the Switchblade line;
 //! - [`microkernel`]: the Microkernel line;
 //! - [`patch_cable`]: the Patch Cable line, and the cables drawn in the world;
+//! - [`safe_boots`]: the Safe Boots line: the wearer's moves, and what protects them;
 //! - [`blocks`]: facing on placement, the two-block-tall racks, part tooltips and slot rules.
 
 mod blocks;
@@ -41,6 +42,7 @@ mod rack_screen;
 mod research;
 mod research_screen;
 mod research_tree;
+mod safe_boots;
 mod server_rack;
 mod sniffer;
 mod switchblade;
@@ -57,6 +59,7 @@ use mod_api::{
     AttackEntityEvent, BreakBlockEvent, GetEnchantmentLevelEvent, ItemAttributeModifierEvent, ItemModelRangePropertyEvent,
     LevelRandomHost, LivingDeathEvent, LivingIncomingDamageEvent, PlayerBreakSpeedEvent, PlayerDestroyedBlockEvent,
     RegisterRangeSelectItemModelPropertyEvent, RegisterSpecialModelRendererEvent, SweepAttackEvent,
+    LivingSpeedEvent, MovementInputEvent, PlayerTickPostEvent,
     Host, LeftClickEmptyEvent, LivingChangeTargetEvent, SubmitCustomGeometryEvent,
 };
 
@@ -248,6 +251,9 @@ impl Hooks for Mod {
     }
 
     fn living_incoming_damage(&self, _level: &mut dyn LevelRandomHost, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
+        if safe_boots::incoming_damage(event) == Flow::Cancel {
+            return Flow::Cancel;
+        }
         gear_item::incoming_damage(event);
         Flow::Continue
     }
@@ -266,8 +272,27 @@ impl Hooks for Mod {
     }
 
     fn living_death(&self, host: &mut dyn ServerHost, event: &mut LivingDeathEvent<'_>) -> Flow {
+        if safe_boots::dying(host, event) == Flow::Cancel {
+            return Flow::Cancel;
+        }
         gear_item::died(host, event);
         Flow::Continue
+    }
+
+    fn movement_input(&self, _host: &dyn ClientHost, event: &mut MovementInputEvent) {
+        safe_boots::input(event);
+    }
+
+    fn living_speed(&self, _context: &dyn LoopContext, event: &mut LivingSpeedEvent<'_>) {
+        safe_boots::speed(event);
+    }
+
+    fn player_tick_post(&self, host: HostSide, event: &mut PlayerTickPostEvent) {
+        match host {
+            HostSide::Server(host) => safe_boots::server_tick(host, event.player),
+            HostSide::Client(host) if host.local_player() == Some(event.player) => safe_boots::client_tick(host, event.player),
+            HostSide::Client(_) => {}
+        }
     }
 
     fn register_special_model_renderer(

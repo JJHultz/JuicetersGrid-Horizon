@@ -15,7 +15,7 @@ GEAR = [
 TAGS = ["swords"]
 
 
-def components():
+def components(_):
     """It digs nothing a hand wouldn't, and breaks nothing in creative: it's for hitting."""
     return {
         "minecraft:tool": {"rules": [], "damage_per_block": 2, "can_destroy_blocks_in_creative": False},
