@@ -827,6 +827,7 @@
   "juicetersgrid.patch_bay.v2": "Needs V2",
   "juicetersgrid.patch_bay.v3": "Needs V3",
   "juicetersgrid.patch_bay.part.later": "Version 2 and up run on rack parts.",
+  "juicetersgrid.patch_bay.part.too_new": "This part is too new. It needs version 3.",
   "juicetersgrid.patch_bay.part.cpu": "A CPU speeds it up. Put one in the part slot.",
   "juicetersgrid.patch_bay.part.power": "A PSU holds more charge. Put one in the part slot.",
   "juicetersgrid.patch_bay.part.cooler": "A cooler sheds heat. Put one in the part slot.",

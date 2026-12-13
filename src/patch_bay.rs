@@ -597,7 +597,13 @@ fn draw_list(
     let mut y = oy + last + ROW + 4.0;
     draw.fill([ox + LIST[0] + 3.0, y - 2.0, LIST[2] - 6.0, 1.0], 0xFF1F4A2A);
     let text = if row < PARTS {
-        part_text(host, g, k, row)
+        let new = |s: &ItemStack| part_of(s.item()).is_some_and(|(at, _, p)| at == row && p.era > k.version().era);
+        // A dim button on its own doesn't say why.
+        if v >= 2 && spare.is_some_and(new) {
+            tr(host, &key("part.too_new"), &[])
+        } else {
+            part_text(host, g, k, row)
+        }
     } else {
         tr(host, &format!("{MOD}.gear.patch.{}.what", gear::PATCHES[patch_at(line, row)].id), &[])
     };

@@ -135,41 +135,51 @@ horizon-launcher native-build
 ## Milestone 4: Gear (in progress)
 
 Gear that keeps growing after you craft it. [docs/GEAR.md](docs/GEAR.md) has the whole plan: 19 lines of tools,
-weapons, armour and gadgets. The first line, the **Switchblade**, is complete.
+weapons, armour and gadgets, and every version and patch of the five that work so far.
 
-- **The Switchblade** is a sword with two hinges. Closed, it hits one target hard. Open, both halves of the blade
-  swing up into a pickaxe that's also a scythe: it mines, and it sweeps what's in front of you.
-- **Three versions,** made in a fabricator. Each is made from the one before, and keeps its name, enchantments,
-  patches and habits:
-  - Switchblade: an iron sword, an iron pickaxe and 4 Microchips (Chip Fabricator).
-  - Managed Switchblade: a Switchblade, a Switch and 3 diamonds (Chip Fabricator).
-  - Core Switchblade: a Managed Switchblade, 8 Nano Chips and a netherite ingot (Nano Fabricator).
-  - A fabricator goes by the research of whoever opened it last, and says what's missing.
+| Line | Versions | What it is | The fork at version 2 |
+|---|---|---|---|
+| **Switchblade** | Switchblade, Managed Switchblade, Core Switchblade | A sword on two hinges that folds open into a pickaxe and scythe | Batch Job (mines 3x3 or a vein) or Blade Server (bigger sweeps, a lunge) |
+| **Microkernel** | Microkernel, Swiss Army Kernel, Monolithic Kernel | A pocket multi-tool: axe and shovel, then hoe, shears, lighter and a bottomless bucket | Tree Traversal (fells trees) or Server Farm (harvests and replants 9x9) |
+| **Patch Cable** | Patch Cable, Cat-6 o' Nine Tails, Fiber Optic | A whip that pulls what it hits to you, from 7 blocks to 16 | Daisy Chain (lightning jumps between targets) or Uplink (pulls you along) |
+| **Safe Boots** | Safe Boots, Dual Boots, Reboots | Boots against falls, with jumps in the air and, at version 3, a restart when you die | Sticky Keys (walk up walls) or Float (fall slowly, walk on water) |
+| **Num Pad** | Num Pad, Macro Pad, Mechanical Keyboard | A pad whose keycaps each do something, fired with the number pad | Shortcut (shorter cooldowns) or Key Combo (one key fires two) |
+
+What all the lines share:
+
+- **Three versions,** made in a fabricator. Version 1 takes an ordinary item or two and Microchips, version 2 goes into
+  the Chip Fabricator with better parts, and version 3 into the Nano Fabricator with 8 Nano Chips and a netherite ingot.
+  Each is made from the one before, and keeps its name, enchantments, patches and habits. A fabricator goes by the
+  research of whoever opened it last, and says what's missing.
 - **The Patch Bay** is the bench that looks after gear. Put a piece on it and it lies there for everyone to see.
   - It charges it and repairs it from the network (40 FE a point of durability).
   - Its screen fits **patches** you've researched, paid for with materials from your inventory.
-  - It also swaps the rack parts that version 2 and up run on: a CPU mines faster, a power supply holds more charge,
-    and a cooler sheds heat faster.
-- **Patches:** Oiled Hinges, Wide Arc and Hard Tip (version 1); Turbo Button, Direct Memory Access and Lossless /
-  Lossy (version 2); Regenerative Hinges and Detached Process (version 3).
-- **A fork** at version 2: Batch Job (mines 3x3 or a whole vein) or Blade Server (bigger sweeps, and a lunge). You
-  can switch for the same price. Version 3 has both.
-- **Overclocking** (version 2 and up): each step mines 15% faster and takes 10% off the attack cooldown, for more
-  power and heat. Overheated gear runs at half speed until it cools.
+  - It also swaps the rack parts that version 2 and up run on: a CPU makes it faster, a power supply holds more charge,
+    and a cooler sheds heat faster. Version 2 takes rackmount parts, version 3 modern ones too.
+- **A fork** at version 2. You can switch for the same price. Version 3 has both.
+- **Overclocking** (version 2 and up): each step makes it quicker at its job, for more power and heat. Overheated gear
+  runs at half speed until it cools.
 - **Habits:** mine 500 of a block or beat 100 of a mob, and the gear gets 10% better at exactly that. It keeps three.
+  Boots learn the ground you walk on instead, and a Num Pad's keycaps level up with use.
 - **Gear never breaks.** At zero it shuts down until it's repaired. Without charge it works as version 1 did.
 - **Keys** (change them in Controls):
 
   | Key | What it does |
   |---|---|
-  | R, or crouch + use | Fold |
-  | K | Gear Panel: overclock, what it mines, what drops, who folds it, habits |
-  | V | Turbo Button |
-  | H | Detached Process |
+  | R, or crouch + use | Folds the Switchblade, turns the Microkernel to its next head, picks the Num Pad's next keycap (crouch + use only) |
+  | K | Gear Panel: overclock, the gear's own switches, habits, and the Num Pad's keycaps |
+  | V | The gear's boost, such as the Turbo Button |
+  | H | The gear's special, such as Detached Process, or going back to the boots' saved spot |
+  | Number pad 1 to 9, 0 | The Num Pad's keycaps, from anywhere in your inventory |
 
-- **Research:** a Gear tab with 13 nodes, from Double-Edged to Split Personality.
+- **The Num Pad's keycaps:** Shift (blink), Caps Lock (a shout that knocks mobs back), Page Up (change floors), Esc (to
+  the surface), Home (to your bed), Pause (mobs stop), Alt+Tab (swap places), Ctrl+Z (undo five seconds) and Print
+  Screen (a decoy of you).
+- **Research:** a tab for each line.
 - **Commands** (operators), for testing: `/jg gear info`, `/jg gear set <what> <value>`, `/jg gear fit <patch>`,
-  `/jg gear part <part>`, `/jg gear practise <block|mob> <name> <count>` (the name without `minecraft:`).
+  `/jg gear part <part>`, `/jg gear practise <block|mob> <name> <count>` (the name without `minecraft:`, or a keycap's
+  name while you hold a Num Pad).
+- **Not tested yet:** gear with more than one player.
 
 ## Roadmap
 
@@ -179,7 +189,7 @@ dimension:
 1. **Research and fabrication** (done, milestone 3): the Packet Sniffer, the research screen, the Java mod's
    research nodes and working Chip and Nano Fabricators, so survival can build racks.
 2. **Gear** (in progress, milestone 4): lines of gear that grow from simple tools to powered, patched and overclocked
-   ones. The Switchblade line is done.
+   ones. Five of the 19 lines are done: Switchblade, Microkernel, Patch Cable, Safe Boots and Num Pad.
 3. **Save As:** digital storage (the Material Digitizer, Storage Terminal and Decompiler).
 4. **Logging In:** the JuicetersGrid dimension and your network's City, with more racks and compute.
 5. **Wearable Tech:** a modular digital suit, compiled in JuicetersGrid and materialized onto you in the Overworld
@@ -210,8 +220,8 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
 ### Layout
 
 - `tools/gen_content.py` regenerates `assets/` and `data/` from the NeoForge mod's resources
-  (`python -I tools/gen_content.py <path to the NeoForge project>`). `tools/gen_gear.py` draws this port's own gear
-  and Patch Bay, and holds the gear research nodes.
+  (`python -I tools/gen_content.py <path to the NeoForge project>`). `tools/gen_gear.py` draws the Patch Bay
+  and the Switchblade, and `tools/gear_<line>.py` each other line, with its research nodes and texts.
 - `src/`, by file:
   - `content.rs`: part stats.
   - `grid.rs`: networks.
@@ -227,8 +237,10 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
   - `sniffer.rs`: the Packet Sniffer and Deep Packet Inspector.
   - `fabricator.rs`: the Chip and Nano Fabricators, and the gear recipes.
   - `gear.rs`: what a piece of gear remembers and what follows from it: versions, patches, power, heat and habits.
-  - `switchblade.rs`: the Switchblade in the game: folding, hitting, sweeping, digging, its keys and `/jg gear`.
-  - `gear_model.rs`: its folding model. `detached.rs`: the blades that fly off.
+  - `gear_item.rs`: what every line shares in the game: the items, keys, tooltips, wear and `/jg gear`.
+  - `switchblade.rs`, `microkernel.rs`, `patch_cable.rs`, `safe_boots.rs`, `num_pad.rs`: one line each.
+  - `gear_model.rs`: the folding models. `detached.rs`: the blades that fly off.
+  - `num_pad_panel.rs`: the Num Pad's page in the Gear Panel.
   - `gear_panel.rs`: the Gear Panel and the heat gauge. `patch_bay.rs`: the Patch Bay.
   - `blocks.rs`: placement, the two-tall racks, tooltips and slot rules.
   - `lib.rs`: registration and hooks.
@@ -259,6 +271,12 @@ The maintainer's own workflow uses a local porting kit (`..\_kit\scripts\build.p
   tracks open menus with `player_container_open` and `player_container_close`.
 - **`InteractionResult::SuccessServer` swings the arm,** which starts the attack cooldown over. `Consume` doesn't.
 - **On a client, `living` only answers for the local player,** so a client can't ask whether a mob is alive.
+- **Some reads answer `None` on a client,** even for its own player: `on_ground`, `is_passenger`, `view_vector`,
+  `ticks_frozen`, `line_of_sight` and `fluid_state`. The boots look for the ground with `has_collisions` under the feet,
+  for a vehicle with `vehicle`, and for water with `fluid_height`.
+- **Damage that repeats, such as suffocating, asks `living_incoming_damage` every tick,** the ticks it does nothing too.
+- **`clip` answers nothing for a very long ray.** Look in pieces of 32 blocks.
+- **Particles need their key registered at start** (`registrar.particle_key`).
 - **`playing()` is false while any screen is open,** the mod's own included.
 - **A `keybind` text finds only the game's own bindings:** a mod's shows its name, not its key. `mod_key` gives the key.
 - **B is Horizon's emote wheel** (`key.emote`). `all_keybinds()` lists every key in use.

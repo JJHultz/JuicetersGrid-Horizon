@@ -1,7 +1,7 @@
 # Gear plan (milestone 4)
 
-**Built so far:** step 1, the whole Switchblade line, with the Patch Bay, the Gear Panel and the gear research tab.
-The rest is a plan, and every number is a starting point.
+**Built so far:** steps 1 and 2: the Switchblade, Microkernel, Patch Cable, Safe Boots and Num Pad lines, with the
+Patch Bay, the Gear Panel and a research tab for each line. The rest is a plan, and its numbers are starting points.
 
 The idea: you craft a piece of gear once, then keep improving that same piece for the rest of the game. There are
 19 of these **lines**, and each one starts simple.

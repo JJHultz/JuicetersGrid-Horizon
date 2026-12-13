@@ -291,6 +291,7 @@ def lang():
         f"{MOD}.patch_bay.v2": "Needs V2",
         f"{MOD}.patch_bay.v3": "Needs V3",
         f"{MOD}.patch_bay.part.later": "Version 2 and up run on rack parts.",
+        f"{MOD}.patch_bay.part.too_new": "This part is too new. It needs version 3.",
         f"{MOD}.patch_bay.part.cpu": "A CPU speeds it up. Put one in the part slot.",
         f"{MOD}.patch_bay.part.power": "A PSU holds more charge. Put one in the part slot.",
         f"{MOD}.patch_bay.part.cooler": "A cooler sheds heat. Put one in the part slot.",
